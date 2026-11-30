@@ -14,6 +14,7 @@
     "quote-solana": "node src/paysh.ts"
   },
   "dependencies": {
+    "@coinbase/agentkit": "^0.10.4",
     "@modelcontextprotocol/sdk": "^1.18.1",
     "@virtuals-protocol/acp-node-v2": "^0.1.15",
     "@visa/cli": "^5.0.0",

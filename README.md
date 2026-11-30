@@ -88,7 +88,9 @@ Three commercial agents compose Axiom's verified answers into decisions with a m
 
 And a **native MCP integration** ([docs/MCP.md](docs/MCP.md)) exposes all of this — ask, clearance, verification
 and a continuous watch — as Model Context Protocol tools, so any MCP agent (OpenClaw, Hermes, Claude Desktop,
-Cursor) gets Telegraph intelligence natively, with a receipt on every call. `node src/mcp.ts`
+Cursor) gets Telegraph intelligence natively, with a receipt on every call. `node src/mcp.ts` There is a drop-in
+**OpenClaw / Hermes skill** at [skills/telegraph-axiom/SKILL.md](skills/telegraph-axiom/SKILL.md) that packages
+the four tools for continuous autonomous intelligence under hard spend caps.
 
 It can also purchase intelligence under a **Visa-authorised budget** ([docs/VISA.md](docs/VISA.md)): every buy is
 attested with the Trusted Agent Protocol (RFC 9421 message signatures, or Visa's own `@visa/cli` when connected)
@@ -104,6 +106,11 @@ Protocol's on-chain USDC escrow on Base Sepolia, Axiom clears the counterparty (
 real paid Telegraph calls) and settles the escrow on the verdict — `complete()` releases, `reject()` holds, and a
 spend over the authorised cap is held even for a clean counterparty. The chain binding is a viem wallet from the
 burner key, so no hosted sandbox sign-in is in the path. `node src/acp.ts --selftest`
+
+It also drops into **Coinbase AgentKit** as a spend-guard ([docs/AGENTKIT.md](docs/AGENTKIT.md)): a
+`clear_before_spend` action screens the counterparty through Telegraph and returns ALLOW_SPEND only on a clean
+GO within the authorised cap, so an AgentKit agent never transfers to an unscreened or sanctioned counterparty.
+`node src/agentkit.ts --selftest`
 
 And it gates **ByteDance ad creative** on verified intelligence ([docs/BYTEDANCE.md](docs/BYTEDANCE.md)): an
 autonomous campaign clears the advertiser and landing URL on Telegraph first, then generates the creative (ad copy
