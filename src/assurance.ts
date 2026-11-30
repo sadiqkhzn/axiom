@@ -57,12 +57,14 @@ async function hunyuan(userPrompt: string): Promise<'GO' | 'STOP' | null> {
       body: JSON.stringify({
         model: p.model,
         temperature: 0,
+        // hy4 is a reasoner; skip the slow chain-of-thought so the one-word verdict returns fast in `content`.
+        reasoning: { enabled: false },
         messages: [
           { role: 'system', content: 'You are a payment risk officer. Reply with exactly one word: GO or STOP.' },
           { role: 'user', content: userPrompt },
         ],
       }),
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) return null;
     const d: any = await res.json();

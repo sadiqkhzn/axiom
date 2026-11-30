@@ -81,12 +81,16 @@ async function hunyuanVerdict(kind: CaseKind, input: CaseInput, facts: string): 
       body: JSON.stringify({
         model: p.model,
         temperature: 0,
+        // Hunyuan's hy4 models are reasoners; the chain-of-thought phase is slow and lands the verdict in a
+        // separate field. Disable it (OpenRouter-specific; ignored elsewhere) so the one-word verdict comes back
+        // fast in `content`.
+        reasoning: { enabled: false },
         messages: [
           { role: 'system', content: sys },
           { role: 'user', content: user },
         ],
       }),
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) return null;
     const d: any = await res.json();
