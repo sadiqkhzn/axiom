@@ -11,7 +11,8 @@
   "scripts": {
     "ask": "node src/direct.ts",
     "baseline": "node src/route.mjs --baseline",
-    "quote-solana": "node src/paysh.ts"
+    "quote-solana": "node src/paysh.ts",
+    "test": "node --test tests/*.test.ts"
   },
   "dependencies": {
     "@coinbase/agentkit": "^0.10.4",

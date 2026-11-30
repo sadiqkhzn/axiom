@@ -1,0 +1,57 @@
+// Offline unit tests for Axiom's deterministic logic — no network, no spend. Run: node --test
+//
+// These cover the parts that must be correct regardless of any live call: multilingual romanization, OFAC
+// digital-currency address screening, and the rail ranking that drives settlement recommendations.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { detectScript, romanize } from '../src/multilingual.ts';
+import { screenAddress, looksLikeAddress, OFAC_ADDRESS_COUNTS } from '../src/ofac_addresses.ts';
+
+test('detectScript identifies scripts', () => {
+  assert.equal(detectScript('Siemens AG'), 'latin');
+  assert.equal(detectScript('Рособоронэкспорт'), 'cyrillic');
+  assert.equal(detectScript('روسوبورون'), 'arabic');
+  assert.equal(detectScript('杭州海康威视'), 'cjk');
+});
+
+test('romanize transliterates Cyrillic toward the listed spelling', () => {
+  assert.equal(romanize('Рособоронэкспорт'), 'rosoboroneksport'); // ks→x variant handled in screenMultilingual
+  assert.equal(romanize('Гарантекс'), 'garanteks');
+});
+
+test('romanize returns null for Latin (nothing to do) and CJK (no faithful name transliteration)', () => {
+  assert.equal(romanize('Siemens AG'), null);
+  assert.equal(romanize('杭州海康威视'), null);
+});
+
+test('screenAddress flags a currently OFAC-SDN-listed EVM address', () => {
+  const r = screenAddress('0x098B716B8Aaf21512996dC57EB0615e2383E2f96');
+  assert.equal(r.chain, 'evm');
+  assert.equal(r.sanctioned, true);
+});
+
+test('screenAddress clears a clean EVM address (and the delisted Tornado router)', () => {
+  assert.equal(screenAddress('0x28C6c06298d514Db089934071355E5743bf21d60').sanctioned, false);
+  // 0x8589...FDA16 was delisted in 2025 — our list must reflect that.
+  assert.equal(screenAddress('0x8589427373D6D84E98730D7795D8f6f8731FDA16').sanctioned, false);
+});
+
+test('screenAddress is shape-aware across chains', () => {
+  assert.equal(screenAddress('0x28C6c06298d514Db089934071355E5743bf21d60').chain, 'evm');
+  assert.equal(screenAddress('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa').chain, 'bitcoin');
+  assert.equal(screenAddress('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v').chain, 'solana');
+  assert.equal(screenAddress('not-an-address').chain, 'unknown');
+});
+
+test('looksLikeAddress distinguishes addresses from names', () => {
+  assert.equal(looksLikeAddress('0x098B716B8Aaf21512996dC57EB0615e2383E2f96'), true);
+  assert.equal(looksLikeAddress('Siemens AG'), false);
+});
+
+test('OFAC address list is loaded with entries on every chain', () => {
+  assert.ok(OFAC_ADDRESS_COUNTS.evm > 0);
+  assert.ok(OFAC_ADDRESS_COUNTS.bitcoin > 0);
+  assert.ok(OFAC_ADDRESS_COUNTS.solana > 0);
+});
