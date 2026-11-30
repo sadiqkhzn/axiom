@@ -60,6 +60,23 @@ picture actually changes. Reproduce: `node src/monitor.ts` (run it repeatedly to
 
 ---
 
+## 3. On-chain decision attestation (EAS · Ethereum Sepolia)
+
+A clearance decision can be anchored on the **Ethereum Attestation Service** so the verdict itself is a public,
+tamper-evident on-chain record — not just a log line. Live attestation of a **STOP** on a sanctioned counterparty:
+
+| Field | Value |
+|-------|-------|
+| Decision | Rosoboronexport → **STOP** (listed, EU + US OFAC) on a $250k order |
+| EAS attestation | [`sepolia.easscan.org/attestation/view/0x4777afe9…404cc9`](https://sepolia.easscan.org/attestation/view/0x4777afe9acb9e4c0401d8596764e3857db6873f80f7f40fce44e22bf39404cc9) |
+| UID | `0x4777afe9acb9e4c0401d8596764e3857db6873f80f7f40fce44e22bf39404cc9` |
+| On-chain tx | `0x16762a7d4acd566d402c23bbede3bb863e663fe3999764728bb4114dfe259aad` |
+| Attester | `0x8d1a7ca01fC8Fa84000A7c7A1cF9e01f644A84B7` · revoked: false |
+
+Confirmed on-chain via the EAS Sepolia GraphQL API. Reproduce: `node src/agent.ts "Rosoboronexport" --order 250000 --anchor`.
+
+---
+
 ## How to verify any receipt
 
 Every paid answer resolves on the public node with no wallet — use the **signal hash**:
