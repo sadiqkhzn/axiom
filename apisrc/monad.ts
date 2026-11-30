@@ -29,7 +29,10 @@ export const config = { maxDuration: 60 };
 const MONAD_NETWORK = 'eip155:10143';
 const MONAD_USDC = '0x534b2f3A21130d7a60830c2Df862319e593943A3'; // Circle USDC on Monad testnet (EIP-3009)
 const FACILITATOR_URL = 'https://x402-facilitator.molandak.org'; // public Monad x402 facilitator; covers gas
-const PRICE = '$0.01';
+// The gateway sells a Telegraph answer for $0.02 and pays ~$0.01 to buy it, so each sale earns a margin — this
+// is what makes /api/monad a self-sustaining intelligence business (Monad use case #15), not just a proxy.
+const PRICE = '$0.02';
+const PRICE_USD = 0.02;
 
 function serverAddress(): string {
   const k = process.env.EVM_PRIVATE_KEY!;
@@ -100,6 +103,7 @@ export default async function handler(req: any, res: any): Promise<void> {
 
   // Payment is valid — buy the Telegraph answer, then settle the Monad payment on-chain.
   const mind = await runDirect(task);
+  const telegraphCostUsd = mind.costUsd ?? 0.01;
   const body = {
     task: mind.task,
     answer: mind.answer,
@@ -108,6 +112,8 @@ export default async function handler(req: any, res: any): Promise<void> {
     telegraphReceipt: mind.receiptHash,
     telegraphSignal: mind.signalHash,
     telegraphVerified: mind.verified,
+    // economics of this sale (Monad use case #15): what the customer paid vs what the answer cost us.
+    economics: { priceUsd: PRICE_USD, telegraphCostUsd, marginUsd: Number((PRICE_USD - telegraphCostUsd).toFixed(6)) },
   };
 
   if (result.type === 'no-payment-required') { res.status(200).json(body); return; }

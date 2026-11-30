@@ -423,7 +423,8 @@ var config = { maxDuration: 60 };
 var MONAD_NETWORK = "eip155:10143";
 var MONAD_USDC = "0x534b2f3A21130d7a60830c2Df862319e593943A3";
 var FACILITATOR_URL = "https://x402-facilitator.molandak.org";
-var PRICE = "$0.01";
+var PRICE = "$0.02";
+var PRICE_USD = 0.02;
 function serverAddress() {
   const k = process.env.EVM_PRIVATE_KEY;
   return privateKeyToAccount2(k.startsWith("0x") ? k : `0x${k}`).address;
@@ -498,6 +499,7 @@ async function handler(req, res) {
     return;
   }
   const mind = await runDirect(task);
+  const telegraphCostUsd = mind.costUsd ?? 0.01;
   const body = {
     task: mind.task,
     answer: mind.answer,
@@ -505,7 +507,9 @@ async function handler(req, res) {
     minerId: mind.minerId,
     telegraphReceipt: mind.receiptHash,
     telegraphSignal: mind.signalHash,
-    telegraphVerified: mind.verified
+    telegraphVerified: mind.verified,
+    // economics of this sale (Monad use case #15): what the customer paid vs what the answer cost us.
+    economics: { priceUsd: PRICE_USD, telegraphCostUsd, marginUsd: Number((PRICE_USD - telegraphCostUsd).toFixed(6)) }
   };
   if (result.type === "no-payment-required") {
     res.status(200).json(body);
