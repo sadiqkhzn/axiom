@@ -32,7 +32,7 @@ function envVal(name: string): string | undefined {
 // Resolve the Tencent Hunyuan provider: either Tencent Cloud directly (HUNYUAN_API_KEY) or Tencent's Hunyuan
 // models served through OpenRouter (OPENROUTER_API_KEY) — both OpenAI-compatible. OpenRouter is the easy path:
 // one key serves tencent/hy4-flash and friends. Returns null when neither key is present (caller falls back).
-function hunyuanProvider(): { url: string; model: string; key: string } | null {
+export function hunyuanProvider(): { url: string; model: string; key: string } | null {
   const direct = envVal('HUNYUAN_API_KEY');
   if (direct) return {
     url: `${envVal('HUNYUAN_BASE_URL') || 'https://api.hunyuan.cloud.tencent.com/v1'}/chat/completions`,
