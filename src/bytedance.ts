@@ -12,20 +12,33 @@
 // synthesised from the verified Telegraph intelligence, so the whole pipeline runs with no ByteDance key — the
 // same fallback shape the key simply upgrades to a live call. Every verdict is backed by our own miners' receipts.
 //
-// Env: ARK_API_KEY | BYTEDANCE_ARK_API_KEY (optional), ARK_BASE_URL, BYTEDANCE_MODEL (default doubao-seed-1-6-250615).
+// Env: ARK_API_KEY | BYTEDANCE_ARK_API_KEY (optional), ARK_BASE_URL (BytePlus intl ModelArk), BYTEDANCE_MODEL
+//      (default deepseek-v4-flash-260425; must be a model activated on the ARK account, else it falls back).
 //
 // Usage:
 //   node src/bytedance.ts "Siemens AG" --url siemens.com          # #04 autonomous campaign (clears, then creative)
 //   node src/bytedance.ts "Rosoboronexport" --url rostec.ru       # #04 → brand-safety HOLD, no creative
 //   node src/bytedance.ts --qa "Siemens AG" --url siemens.com     # #05 creative QA grade
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { ClearanceAgent, type EvidencePack, type Decision } from './agent.ts';
 
+// BytePlus international ModelArk (OpenAI-compatible). The model id must be one ACTIVATED on the account
+// (an unactivated model returns HTTP 404 ModelNotOpen, which falls back deterministically). Default to a
+// BytePlus text LLM for the ad copy; override with BYTEDANCE_MODEL for any activated model.
 const ARK_URL = process.env.ARK_BASE_URL || 'https://ark.ap-southeast.bytepluses.com/api/v3/chat/completions';
-const ARK_MODEL = process.env.BYTEDANCE_MODEL || 'doubao-seed-1-6-250615';
+const ARK_MODEL = process.env.BYTEDANCE_MODEL || 'deepseek-v4-flash-260425';
+
+function envFromFile(name: string): string | null {
+  try {
+    const m = readFileSync(fileURLToPath(new URL('../.env', import.meta.url)), 'utf8').match(new RegExp(`^${name}=(.+)$`, 'm'));
+    return m ? m[1]!.trim().replace(/^["']|["']$/g, '') : null;
+  } catch { return null; }
+}
 
 function arkKey(): string | null {
-  return process.env.ARK_API_KEY || process.env.BYTEDANCE_ARK_API_KEY || null;
+  return process.env.ARK_API_KEY || process.env.BYTEDANCE_ARK_API_KEY || envFromFile('ARK_API_KEY') || envFromFile('BYTEDANCE_ARK_API_KEY') || null;
 }
 
 // Pull the per-check readings we need out of an evidence pack.

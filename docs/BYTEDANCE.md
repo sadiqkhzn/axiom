@@ -18,8 +18,10 @@ synthesised deterministically from the verified Telegraph intelligence, so the w
 ByteDance key. The key simply upgrades the copy step to a live call — the shape, the gate and the receipts are the
 same either way.
 
-- **Env:** `ARK_API_KEY` | `BYTEDANCE_ARK_API_KEY` (optional), `ARK_BASE_URL`, `BYTEDANCE_MODEL`
-  (default `doubao-seed-1-6-250615`).
+- **Env:** `ARK_API_KEY` | `BYTEDANCE_ARK_API_KEY` (optional), `ARK_BASE_URL` (default BytePlus international
+  ModelArk), `BYTEDANCE_MODEL` (default `deepseek-v4-flash-260425`). The model must be **activated** on the ARK
+  account — an unactivated model returns `ModelNotOpen` and the pipeline falls back deterministically. The same
+  account also exposes Seedream (image) and Seedance (video) models for real creative generation once activated.
 
 ## Run it
 
