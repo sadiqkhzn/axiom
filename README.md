@@ -97,6 +97,11 @@ spend cap in `src/wallet.ts`. For Solana, Pay.sh settles the same per-call model
 charge protocol. `src/paysh.ts` reads the live Pay.sh charge challenge, and the signed settlement runs through the
 official `pay` command line tool. Steps are in [docs/SOLANA.md](docs/SOLANA.md).
 
+Intelligence can also be **settled on Monad**: `POST /api/monad` is an x402-gated gateway that charges Circle USDC
+on Monad testnet (`eip155:10143`) through the public Monad facilitator and returns a Telegraph answer with its
+receipt, so any x402 client buys Telegraph intelligence settled on Monad without integrating Telegraph.
+`src/monad.ts` is a ready buyer. See [docs/MONAD.md](docs/MONAD.md).
+
 ## What it does not do
 
 - The ranked route depends on the network's live ranking. The direct-by-id path is the one the demo relies on,
