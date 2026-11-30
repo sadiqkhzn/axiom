@@ -94,6 +94,11 @@ It can also purchase intelligence under a **Visa-authorised budget** ([docs/VISA
 attested with the Trusted Agent Protocol (RFC 9421 message signatures, or Visa's own `@visa/cli` when connected)
 and capped to the authorised spend. `node src/visa.ts "Siemens AG" --budget 0.10`
 
+And an **NVIDIA-powered specialist** ([docs/NVIDIA.md](docs/NVIDIA.md)) runs a small NIM/Nemotron model on the
+routing task — 7/8 vs a 3/8 regex baseline at ~0.5s/call. Live: `POST /api/nvidia`. And the enterprise decision
+reasoning runs on **Tencent Hunyuan** when a key is set ([docs/TENCENT.md](docs/TENCENT.md)), with a deterministic
+fallback otherwise. `node src/nvidia.ts --benchmark` · `node src/assurance.ts`
+
 Between them these cover, on one codebase and one integration: enterprise decision assurance, continuous
 enterprise intelligence, and independent agent/commerce verification — each demonstrated with real paid calls
 and node-verified receipts.

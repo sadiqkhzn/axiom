@@ -34,7 +34,7 @@ const SPECIALISTS: Record<string, Spec> = {
 };
 
 // Lightweight intent classification from the plain-language task. Deterministic and transparent - no LLM guess.
-function classify(task: string): keyof typeof SPECIALISTS | null {
+export function classify(task: string): keyof typeof SPECIALISTS | null {
   const t = task.toLowerCase();
   if (/\b(sanction|ofac|sdn|watch\s?list|blocklist|embargo)/.test(t)) return 'SANCTIONS_SCREENING_MATCH_GENERAL';
   if (/\bhttps?:\/\/|\b(tls|ssl|certificate|domain safe|url safe|is .* safe)\b/.test(t)) return 'URL_SAFE_GENERAL';
