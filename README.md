@@ -90,6 +90,10 @@ And a **native MCP integration** ([docs/MCP.md](docs/MCP.md)) exposes all of thi
 and a continuous watch — as Model Context Protocol tools, so any MCP agent (OpenClaw, Hermes, Claude Desktop,
 Cursor) gets Telegraph intelligence natively, with a receipt on every call. `node src/mcp.ts`
 
+It can also purchase intelligence under a **Visa-authorised budget** ([docs/VISA.md](docs/VISA.md)): every buy is
+attested with the Trusted Agent Protocol (RFC 9421 message signatures, or Visa's own `@visa/cli` when connected)
+and capped to the authorised spend. `node src/visa.ts "Siemens AG" --budget 0.10`
+
 Between them these cover, on one codebase and one integration: enterprise decision assurance, continuous
 enterprise intelligence, and independent agent/commerce verification — each demonstrated with real paid calls
 and node-verified receipts.

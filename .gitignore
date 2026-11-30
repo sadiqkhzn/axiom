@@ -11,3 +11,4 @@ web/.playwright-mcp/
 .env*
 .watch-state.json
 .finance-state.json
+.visa-agent.json
