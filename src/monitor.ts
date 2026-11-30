@@ -14,6 +14,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ClearanceAgent, type Decision, type EvidencePack } from './agent.ts';
+import { screenControl, type ScreenControl } from './screen_control.ts';
 
 export type WatchItem = { counterparty: string; website?: string };
 type Standing = { decision: Decision; at: string };
@@ -25,7 +26,7 @@ export type Alert = {
   counterparty: string;
   decision: Decision;
   previous: Decision | null;
-  kind: 'new-risk' | 'worsened' | 'cleared';
+  kind: 'new-risk' | 'worsened' | 'cleared' | 'control-fail';
   headline: string;
   receipts: string[];
 };
@@ -35,6 +36,7 @@ export type CycleReport = {
   watch: number;
   results: { counterparty: string; decision: Decision; was: Decision | null; receipts: number }[];
   alerts: Alert[];
+  control: ScreenControl;
 };
 
 // Pick the line of the clearance rationale that best explains the risk, for the alert headline. A sanctions
@@ -63,6 +65,13 @@ export class ContinuousIntelligence {
     const alerts: Alert[] = [];
     const ranAt = new Date().toISOString();
 
+    // Before trusting any result, confirm the sanctions screen itself is working: it must catch a known SDN and
+    // clear a known-clean control. If it fails, the whole run is unreliable — escalate and trust no CLEAR.
+    const control = await screenControl();
+    if (!control.reliable) {
+      alerts.push({ counterparty: 'SANCTIONS SCREEN', decision: 'STOP', previous: null, kind: 'control-fail', headline: control.note, receipts: [] });
+    }
+
     for (const item of watch) {
       const pack: EvidencePack = await this.agent.clear({ counterparty: item.counterparty, website: item.website ?? null });
       const now = pack.decision;
@@ -85,13 +94,14 @@ export class ContinuousIntelligence {
       // Unchanged standing (including unchanged risk) raises no new alert — it is still shown in results.
     }
 
-    return { report: { ranAt, watch: watch.length, results, alerts }, state };
+    return { report: { ranAt, watch: watch.length, results, alerts, control }, state };
   }
 }
 
 export function renderCycle(r: CycleReport): string {
   const L: string[] = [];
   L.push(`Continuous enterprise intelligence — ${r.watch} counterparties watched · cycle ${r.ranAt}`);
+  L.push(`  Sanctions screen control: ${r.control.reliable ? `verified ✅ (catches ${r.control.positive.name}, clears ${r.control.negative.name})` : `UNRELIABLE ⛔ — ${r.control.note}`}`);
   for (const x of r.results) {
     const mark = x.decision === 'GO' ? '✓' : x.decision === 'STOP' ? '⛔' : '⚠️';
     const moved = x.was && x.was !== x.decision ? ` (was ${x.was})` : '';
