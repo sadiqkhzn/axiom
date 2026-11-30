@@ -82,13 +82,19 @@ Confirmed on-chain via the EAS Sepolia GraphQL API. Reproduce: `node src/agent.t
 A sanctions screen that only matches Latin script **false-clears** a sanctioned entity typed in its native script.
 Axiom romanizes the name first and screens every form, keeping the most restrictive result.
 
-| Input (native script) | Latin-only screen | Axiom multilingual (`/api/multilingual`) |
-|-----------------------|-------------------|------------------------------------------|
-| `Рособоронэкспорт` (Rosoboronexport, RU) | Clear ❌ | **BLOCK** ✅ (via `rosoboronexport`) |
-| `Гарантекс` (Garantex, RU — OFAC SDN) | Clear ❌ | **BLOCK** ✅ (via `garantex`) |
-| `杭州海康威视` (Hikvision, CN) | Clear | REVIEW — flagged; resolve via registered Latin name / LEI |
+| Input (native script) | Latin-only screen | Axiom (romanize + entity map) |
+|-----------------------|-------------------|-------------------------------|
+| `Рособоронэкспорт` (Rosoboronexport, RU) | Clear ❌ | **BLOCK** ✅ (→ `Rosoboronexport`) |
+| `Гарантекс` (Garantex, RU — OFAC SDN) | Clear ❌ | **BLOCK** ✅ (→ `Garantex`) |
+| `杭州海康威视数字技术` (Hikvision, CN) | Clear ❌ | **REVIEW** ✅ (→ `Hangzhou Hikvision`, flagged not cleared) |
+| `Лукойл` / `华为技术` (Lukoil / Huawei) | Clear | resolved to listed English entity before screening |
 
-Reproduce: `node src/multilingual.ts "Рособоронэкспорт"` or `POST /api/multilingual {"name":"Гарантекс"}`.
+Scripts covered: Cyrillic, Arabic, Greek, Hebrew (transliterated) + CJK via a curated entity map (Hikvision, Huawei,
+ZTE, SMIC, Lukoil, Rosneft, Sovcomflot, Gazprom, Sberbank, …). **This is wired into the core clearance**, so *every*
+engine — `/api/investigate`, `/api/treasury`, `/api/crosschain`, `/api/merchant`, the watch — is language-safe, not
+just `/api/multilingual`. Verified live: `POST /api/crosschain {"payee":"Рособоронэкспорт"}` → **HOLD** (counterparty STOP).
+
+Reproduce: `node src/multilingual.ts "杭州海康威视数字技术"` or `POST /api/multilingual {"name":"Гарантекс"}`.
 
 ## 5. Sanctions-screen reliability control
 
