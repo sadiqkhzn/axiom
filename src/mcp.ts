@@ -18,6 +18,9 @@ import { runDirect } from './direct.ts';
 import { ClearanceAgent, renderReport } from './agent.ts';
 import { verify, renderVerification, type Submission } from './verify.ts';
 import { ContinuousIntelligence, renderCycle } from './monitor.ts';
+import { investigate, renderInvestigation } from './investigate.ts';
+import { assessTreasury, renderTreasury, type Position } from './treasury.ts';
+import { planSettlement, renderSettlement } from './crosschain.ts';
 
 const text = (s: string) => ({ content: [{ type: 'text' as const, text: s }] });
 
@@ -84,6 +87,63 @@ server.registerTool(
   async ({ counterparties }) => {
     const { report } = await new ContinuousIntelligence().cycle(counterparties.map((c) => ({ counterparty: c })), {});
     return text(renderCycle(report));
+  },
+);
+
+server.registerTool(
+  'telegraph_investigate',
+  {
+    title: 'Investigate a case (complaint / claim / incident)',
+    description: 'Resolve a customer complaint, insurance claim or security alert on independently verified Telegraph evidence (identity + sanctions + website, with receipts). Hunyuan decides, clamped so it can never clear a case the evidence blocks. Returns the verdict and the evidence floor.',
+    inputSchema: {
+      kind: z.enum(['complaint', 'claim', 'incident']).describe('complaint (#30), claim (#31) or incident (#33)'),
+      subject: z.string().describe('the counterparty / claimant / reported entity'),
+      description: z.string().describe('what the case says'),
+      website: z.string().optional(),
+      amountUsd: z.number().optional().describe('disputed / claimed / exposed amount'),
+    },
+  },
+  async ({ kind, subject, description, website, amountUsd }) => {
+    const r = await investigate({ kind, subject, description, website: website ?? null, amountUsd: amountUsd ?? null });
+    return text(renderInvestigation(r));
+  },
+);
+
+server.registerTool(
+  'telegraph_treasury',
+  {
+    title: 'Stablecoin treasury assurance',
+    description: 'Screen a stablecoin treasury: each position\'s issuer via verified Telegraph clearance (receipts) and every custody address against the OFAC SDN list, rolled into HOLD / REVIEW / EXIT with at-risk exposure.',
+    inputSchema: {
+      positions: z.array(z.object({
+        stablecoin: z.string().describe('ticker, e.g. "USDC"'),
+        amountUsd: z.number(),
+        custody: z.array(z.string()).optional().describe('custody / counterparty addresses to screen'),
+        issuer: z.string().optional().describe('override the resolved issuer entity'),
+      })).describe('the treasury positions'),
+    },
+  },
+  async ({ positions }) => {
+    const report = await assessTreasury(positions as Position[]);
+    return text(renderTreasury(report));
+  },
+);
+
+server.registerTool(
+  'telegraph_settlement',
+  {
+    title: 'Cross-chain settlement plan',
+    description: 'Decide whether and where to settle a commercial payment: clear the payee (receipts) + check delivery, then rank the settlement rails (Base / Monad / Ethereum Sepolia / Solana) by gas model and finality. Returns SETTLE / HOLD / REVIEW and a recommended rail.',
+    inputSchema: {
+      payee: z.string().describe('the counterparty to be paid'),
+      amountUsd: z.number(),
+      website: z.string().optional(),
+      delivered: z.boolean().optional().describe('has the agreed delivery condition been satisfied? default true'),
+    },
+  },
+  async ({ payee, amountUsd, website, delivered }) => {
+    const plan = await planSettlement({ payee, amountUsd, website: website ?? null, delivered });
+    return text(renderSettlement(plan));
   },
 );
 
