@@ -27,25 +27,69 @@ const ARABIC: Record<string, string> = {
   و: 'w', ي: 'y', ء: '', ة: 'a', ى: 'a', 'آ': 'a', أ: 'a', إ: 'i', ؤ: 'w', ئ: 'y',
 };
 
-export type Script = 'latin' | 'cyrillic' | 'arabic' | 'cjk' | 'other';
+// Greek → Latin and Hebrew → Latin (approximate, for name matching).
+const GREEK: Record<string, string> = {
+  α: 'a', β: 'v', γ: 'g', δ: 'd', ε: 'e', ζ: 'z', η: 'i', θ: 'th', ι: 'i', κ: 'k', λ: 'l', μ: 'm', ν: 'n',
+  ξ: 'x', ο: 'o', π: 'p', ρ: 'r', σ: 's', ς: 's', τ: 't', υ: 'y', φ: 'f', χ: 'ch', ψ: 'ps', ω: 'o',
+};
+const HEBREW: Record<string, string> = {
+  א: 'a', ב: 'b', ג: 'g', ד: 'd', ה: 'h', ו: 'v', ז: 'z', ח: 'ch', ט: 't', י: 'y', כ: 'k', ך: 'k', ל: 'l',
+  מ: 'm', ם: 'm', נ: 'n', ן: 'n', ס: 's', ע: 'a', פ: 'p', ף: 'f', צ: 'ts', ץ: 'ts', ק: 'k', ר: 'r', ש: 'sh', ת: 't',
+};
+
+// Known-entity map: a native-script name → its canonical listed (English) name. For CJK especially, character
+// transliteration does NOT yield the entity's English name, so a curated map is how a Chinese/Japanese/Korean name
+// resolves to what the sanctions lists actually carry. Covers entities this hackathon's screens have dealt with.
+const ENTITY_MAP: Record<string, string> = {
+  杭州海康威视: 'Hangzhou Hikvision', 杭州海康威视数字技术: 'Hangzhou Hikvision Digital Technology', 海康威视: 'Hikvision',
+  华为: 'Huawei', 华为技术: 'Huawei Technologies', 中兴: 'ZTE', 中芯国际: 'SMIC',
+  // Russian majors in Cyrillic (romanization is close, but the map pins the exact listed spelling):
+  лукойл: 'Lukoil', роснефть: 'Rosneft', совкомфлот: 'Sovcomflot', газпром: 'Gazprom', сбербанк: 'Sberbank',
+  рособоронэкспорт: 'Rosoboronexport', гарантекс: 'Garantex', вэб: 'VEB',
+};
+
+export type Script = 'latin' | 'cyrillic' | 'arabic' | 'cjk' | 'greek' | 'hebrew' | 'other';
 
 export function detectScript(s: string): Script {
   if (/[Ѐ-ӿ]/.test(s)) return 'cyrillic';
   if (/[؀-ۿ]/.test(s)) return 'arabic';
+  if (/[Ͱ-Ͽ]/.test(s)) return 'greek';
+  if (/[֐-׿]/.test(s)) return 'hebrew';
   if (/[一-鿿぀-ヿ가-힯]/.test(s)) return 'cjk';
   if (/[^\u0000-ɏ]/.test(s)) return 'other';
   return 'latin';
+}
+
+// Resolve a native-script name to its canonical listed English name via the curated map (exact or contained match).
+export function translateEntity(name: string): string | null {
+  const key = name.toLowerCase().replace(/[\s.,'"-]+/g, '');
+  for (const [native, english] of Object.entries(ENTITY_MAP)) {
+    const nk = native.toLowerCase().replace(/[\s.,'"-]+/g, '');
+    if (key === nk || key.includes(nk) || nk.includes(key)) return english;
+  }
+  return null;
 }
 
 // Romanize a non-Latin name to a Latin candidate. Returns null when the script is Latin (nothing to do) or CJK
 // (character transliteration ≠ the entity's English name, so we don't fabricate one — handled honestly as a gap).
 export function romanize(name: string): string | null {
   const script = detectScript(name);
-  const table = script === 'cyrillic' ? CYRILLIC : script === 'arabic' ? ARABIC : null;
+  const table = script === 'cyrillic' ? CYRILLIC : script === 'arabic' ? ARABIC : script === 'greek' ? GREEK : script === 'hebrew' ? HEBREW : null;
   if (!table) return null;
   const out = [...name.toLowerCase()].map((ch) => (ch in table ? table[ch] : /[a-z0-9\s'.,&-]/i.test(ch) ? ch : ' ')).join('');
   const cleaned = out.replace(/\s+/g, ' ').trim();
   return cleaned && cleaned !== name.toLowerCase() ? cleaned : null;
+}
+
+// The single best Latin form to screen a (possibly non-Latin) name against the lists: a curated entity translation
+// wins, else the ks→x romanization variant, else the plain romanization, else the name unchanged. Returns the name
+// itself for Latin input. Lets any caller make one screen language-safe without the full multi-form flow.
+export function bestScreeningName(name: string): string {
+  const translated = translateEntity(name);
+  if (translated) return translated;
+  const r = romanize(name);
+  if (!r) return name;
+  return /ks/.test(r) ? r.replace(/ks/g, 'x') : r;
 }
 
 export type MultilingualScreen = {
@@ -53,7 +97,7 @@ export type MultilingualScreen = {
   script: Script;
   romanized: string | null;
   decision: Decision;
-  caughtVia: 'original' | 'romanized' | null; // which form produced the restrictive decision
+  caughtVia: 'original' | 'romanized' | 'translated' | null; // which form produced the restrictive decision
   packs: { form: string; decision: Decision }[];
   note: string;
 };
@@ -68,19 +112,22 @@ export async function screenMultilingual(name: string): Promise<MultilingualScre
   // Russian "кс" romanizes to "ks" but many listed spellings use "x" (Garante-x, Roso...e-x-port). Screen that
   // variant too, so a name that only differs by this transliteration choice still lands on its listed form.
   const variant = romanized && /ks/.test(romanized) ? romanized.replace(/ks/g, 'x') : null;
-  const forms: string[] = [...new Set([name, ...(romanized ? [romanized] : []), ...(variant ? [variant] : [])])];
+  // Curated entity translation — the reliable path for CJK (and a high-confidence pin for others).
+  const translated = translateEntity(name);
+  const forms: string[] = [...new Set([name, ...(romanized ? [romanized] : []), ...(variant ? [variant] : []), ...(translated ? [translated] : [])])];
   const results = await Promise.all(forms.map(async (form) => ({ form, pack: await agent.clear({ counterparty: form }) as EvidencePack })));
 
   // Keep the most restrictive decision across the forms — a hit in any form is a hit.
   let best = results[0]!;
   for (const r of results) if (RANK[r.pack.decision] > RANK[best.pack.decision]) best = r;
 
-  const caughtVia = best.pack.decision === 'GO' ? null : best.form === name ? 'original' : 'romanized';
-  const note =
-    script === 'cjk'
-      ? 'CJK name: character transliteration does not yield an entity’s English name; screened as-is (resolve via the entity’s registered Latin name / LEI for full coverage).'
-      : romanized
-        ? `Romanized "${name}" → "${romanized}" and screened both; kept the more restrictive result.`
+  const caughtVia = best.pack.decision === 'GO' ? null : best.form === name ? 'original' : best.form === translated ? 'translated' : 'romanized';
+  const note = translated
+    ? `Resolved "${name}" → "${translated}" (known entity) and screened every form; kept the more restrictive result.`
+    : romanized
+      ? `Romanized "${name}" → "${romanized}" and screened every form; kept the more restrictive result.`
+      : script === 'cjk'
+        ? 'CJK name with no entity-map match: character transliteration does not yield an entity’s English name; screened as-is — resolve via the registered Latin name / LEI for full coverage.'
         : 'Latin input; screened directly.';
 
   return { input: name, script, romanized, decision: best.pack.decision, caughtVia, packs: results.map((r) => ({ form: r.form, decision: r.pack.decision })), note };
@@ -97,7 +144,7 @@ export function renderMultilingual(m: MultilingualScreen): string {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const arg = process.argv.slice(2).join(' ').trim();
-  const names = arg ? [arg] : ['Рособоронэкспорт', 'Гарантекс', 'روسوبورونإكسبورت', 'Siemens AG'];
+  const names = arg ? [arg] : ['Рособоронэкспорт', 'Гарантекс', 'Лукойл', '杭州海康威视数字技术', '华为技术', 'Siemens AG'];
   for (const n of names) {
     console.log('\n' + '='.repeat(60));
     console.log(renderMultilingual(await screenMultilingual(n)));
