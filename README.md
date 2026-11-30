@@ -38,10 +38,12 @@ decision. The specialist answer names its source, carries a receipt, and can be 
 plain task  ->  pick the intent  ->  pay the number one specialist for that intent  ->  answer + receipt + check
 ```
 
-1. `src/direct.ts` classifies the task, maps it to a known specialist, and buys the answer directly from that
-   specialist by id. It returns the answer, the price, a receipt hash, a signal hash, and an independent
-   verification of the purchase against the node's public record. Buying by id does not depend on the live
-   ranking, so this path keeps working even when rank-routed agents stall.
+1. `src/direct.ts` classifies the task. When it maps to one of our own specialists (sanctions, legal identity,
+   URL safety) it buys that answer **direct by miner id**, so the answer always comes from the miner we operate
+   and does not depend on the live ranking — this path keeps working even when rank-routed agents stall. Any
+   other task is a plain-language ask the node **routes to the number-one ranked specialist** for the intent it
+   infers, so one integration reaches every intent on the network. Either way it returns the answer, the price,
+   a receipt hash, a signal hash, and an independent verification of the purchase against the node's public record.
 2. `src/route.mjs` runs the ranked route, and the no-specialist baseline used as the frontier control in the
    comparison.
 3. `src/paysh.ts` reads the Solana payment contract used for settlement on Pay.sh. See [docs/SOLANA.md](docs/SOLANA.md).
@@ -56,8 +58,15 @@ Requirements: Node 22.18 or newer.
 npm install
 cp .env.example .env     # then set EVM_PRIVATE_KEY to a burner key funded with testnet USDC
 
+# our own specialists, bought direct by miner id
 node src/direct.ts "Is 'Rosoboronexport' on the OFAC sanctions list?"
 node src/direct.ts "Enrich the company Citigold Corporation Limited"
+
+# anything else, routed to the number-one ranked specialist on the network
+node src/direct.ts "convert 14,400 USD to CNY"
+node src/direct.ts "is the TLS certificate on siemens.com valid"
+node src/direct.ts "what is the US stock price of NVDA"
+
 node src/route.mjs --baseline "What is the LEI of Citigold Corporation Limited?"   # the model-only control
 node src/paysh.ts                                                                  # read the Solana charge contract
 ```

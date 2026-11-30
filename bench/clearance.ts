@@ -1,7 +1,10 @@
-// Reproducible demo of the counterparty-clearance agent: one clean supplier that clears to GO and one
-// sanctioned entity that is stopped, each with the full evidence pack. Real paid Telegraph calls.
+// Reproducible demo of the counterparty-clearance agent across all three verdicts, each with the full
+// evidence pack and real paid Telegraph calls:
+//   - a clean supplier that clears to GO,
+//   - a supplier on a trade-restriction list (OFAC CMIC) that is held for REVIEW rather than paid or blocked,
+//   - a sanctioned entity on the SDN list that is stopped.
 //
-//   node bench/clearance.ts            # both cases, settlement off (fast)
+//   node bench/clearance.ts            # all cases, settlement off (fast)
 //   node bench/clearance.ts --settle   # also settle each spend on Solana via Pay.sh (needs the `pay` tool)
 //
 // Key is read from the repo-root .env (EVM_PRIVATE_KEY), same as src/direct.ts.
@@ -10,6 +13,7 @@ import { ClearanceAgent, renderReport, type ClearanceInput } from '../src/agent.
 
 const CASES: ClearanceInput[] = [
   { counterparty: 'Siemens AG', order: { amountUsd: 250_000, currency: 'USD', description: 'industrial controllers' }, website: 'siemens.com' },
+  { counterparty: 'Hangzhou Hikvision Digital Technology', order: { amountUsd: 120_000, currency: 'USD', description: 'IP cameras' } },
   { counterparty: 'Rosoboronexport', order: { amountUsd: 50_000, currency: 'USD', description: 'equipment order' } },
 ];
 

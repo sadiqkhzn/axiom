@@ -106,6 +106,7 @@ export type MindResult = {
   task: string;
   intent: string | null;
   specialist: string | null;
+  route?: 'specialist' | 'ranked';
   minerId: string | null;
   answer: unknown;
   costUsd: number | null;
@@ -118,11 +119,16 @@ export type MindResult = {
 
 export async function runDirect(task: string, forcedIntent?: string): Promise<MindResult> {
   const t0 = Date.now();
-  const intent = (forcedIntent as keyof typeof SPECIALISTS) || classify(task);
-  const base: MindResult = { task, intent: intent ?? null, specialist: null, minerId: null, answer: null, costUsd: null, receiptHash: null, signalHash: null, verified: null, ms: 0 };
-  if (!intent || !SPECIALISTS[intent]) return { ...base, ms: Date.now() - t0, error: 'no specialist mapped for this task' };
+  // One of our own specialists (sanctions / identity / url), or null for anything else.
+  const mapped = (forcedIntent as keyof typeof SPECIALISTS) || classify(task);
+  const spec = mapped && SPECIALISTS[mapped] ? SPECIALISTS[mapped] : null;
+  const route: 'specialist' | 'ranked' = spec ? 'specialist' : 'ranked';
+  const base: MindResult = {
+    task, intent: spec ? mapped : (forcedIntent ?? null), specialist: spec ? spec.label : 'ranked routing',
+    route, minerId: spec ? spec.minerId : null, answer: null, costUsd: null, receiptHash: null,
+    signalHash: null, verified: null, ms: 0,
+  };
 
-  const spec = SPECIALISTS[intent];
   // Spend caps: $0.05 per call, $0.50/day. Testnet USDC only (enforced in wallet.ts + PaymentGuard).
   const limiter = new SpendLimiter({ perCallUusdc: 50_000, dailyUusdc: 500_000, store: new MemorySpendStore() });
   const guard = new PaymentGuard(limiter);
@@ -130,19 +136,28 @@ export async function runDirect(task: string, forcedIntent?: string): Promise<Mi
   const client = new TelegraphClient({ payingFetch: wallet.fetch, guard, limiter });
 
   try {
-    const buy: Purchase = await client.askMiner(spec.minerId, spec.method, spec.endpoint, { [spec.param]: subjectOf(task, intent) });
+    // Our own specialists are bought direct-by-id, so the answer always comes from the miner we built and
+    // operate. Anything else is a plain-language ask: the node routes it to the top-ranked miner for the
+    // intent it infers, so one integration reaches every intent on the network, each with a verifiable receipt.
+    const buy: Purchase = spec
+      ? await client.askMiner(spec.minerId, spec.method, spec.endpoint, { [spec.param]: subjectOf(task, mapped as keyof typeof SPECIALISTS) })
+      : await client.ask(task);
     let verified: boolean | null = null;
     if (buy.signalHash) {
       const chk = await checkPurchase(client, buy).catch(() => null);
       verified = chk ? chk.published && (chk.nodeVerified ?? false) && (chk.sameAnswer ?? false) : null;
     }
     return {
-      task, intent, specialist: spec.label, minerId: buy.minerId || spec.minerId,
+      task,
+      intent: buy.intent ?? base.intent,
+      specialist: spec ? spec.label : buy.minerName || 'ranked routing',
+      route,
+      minerId: buy.minerId || base.minerId,
       answer: buy.result, costUsd: buy.costUsd, receiptHash: buy.receipt?.receipt_hash ?? null,
       signalHash: buy.signalHash, verified, ms: Date.now() - t0,
     };
   } catch (err) {
-    return { ...base, specialist: spec.label, minerId: spec.minerId, ms: Date.now() - t0, error: (err as Error).message };
+    return { ...base, ms: Date.now() - t0, error: (err as Error).message };
   }
 }
 

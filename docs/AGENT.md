@@ -39,10 +39,13 @@ returned as JSON alongside the human-readable report.
 # one counterparty
 node src/agent.ts "Siemens AG" --order 250000 --website siemens.com
 
+# a supplier on an OFAC trade-restriction list (CMIC) is held for review, not paid
+node src/agent.ts "Hangzhou Hikvision Digital Technology" --order 120000
+
 # a sanctioned entity is stopped
 node src/agent.ts "Rosoboronexport" --order 50000
 
-# the two-case demo (clean GO + sanctioned STOP)
+# the three-case demo (clean GO, trade-restricted REVIEW, sanctioned STOP)
 node bench/clearance.ts
 ```
 
@@ -76,6 +79,24 @@ Decision: GO ✅
 ✓ Website safety — Safe within the checks performed. siemens.com is absent from the threat feeds…
     receipt 0x… · signal 0x… · node-verified
 ```
+
+### Example — trade-restricted supplier (REVIEW)
+
+```
+Counterparty clearance — Hangzhou Hikvision Digital Technology
+Order: 120,000 USD
+Decision: REVIEW ⚠️
+
+⚠️ Legal identity — Resolved Hikvision, no active LEI — confirm before paying
+    receipt 0x… · signal 0x… · node-verified
+⚠️ Sanctions screen — Possible match. Hangzhou Hikvision Digital Technology is similar to the listed
+    "HANGZHOU HIKVISION DIGITAL TECHNOLOGY CO., LTD." (OFAC CMIC trade-restriction list). Review before acting.
+    receipt 0x… · signal 0x… · node-verified
+```
+
+Not every risk is a sanctions hit. A supplier on the OFAC Chinese-Military-Industrial-Complex (CMIC) list is not
+on the SDN list, so a one-line "clear on SDN" would read as fully clean. The agent instead holds it for REVIEW and
+names the list, so a buyer sees the restriction rather than paying through it.
 
 ### Example — sanctioned entity (STOP)
 
