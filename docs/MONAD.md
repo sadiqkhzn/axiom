@@ -1,5 +1,16 @@
 # Telegraph intelligence, settled on Monad (x402)
 
+This covers the whole Monad track on one codebase:
+
+- **#13 x402 Settlement Integration** — the gateway below: pay on Monad, get Telegraph intelligence with a receipt.
+- **#14 Autonomous Financial Intelligence** (`src/finance.ts`) — a standing watch that buys FX / price metrics
+  *through* the Monad gateway (so every intelligence payment settles on Monad), reads the number from each
+  verified answer, and flags moves past a threshold. `node src/finance.ts`
+- **#15 Machine-Operated Intelligence Business** (`src/business.ts`) — the gateway run as a business: it sells
+  each answer at a $0.02 markup over the ~$0.01 Telegraph cost, settles the sale on Monad, and books a
+  revenue / cost / margin ledger over recurring jobs. A demo batch settled 3/3 on-chain for a 50% operating
+  margin ($0.06 revenue − $0.03 cost). `node src/business.ts`
+
 Monad use case #13 — a reusable x402 settlement integration. A caller pays **$0.01 in Circle USDC on Monad
 testnet** (`eip155:10143`, EIP-3009) and gets a Telegraph specialist answer back with its node-verified receipt.
 The gateway does the Telegraph purchase itself, so any x402 client can buy Telegraph intelligence settled on

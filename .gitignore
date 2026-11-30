@@ -10,3 +10,4 @@ web/.playwright-mcp/
 .vercel
 .env*
 .watch-state.json
+.finance-state.json
