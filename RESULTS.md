@@ -77,6 +77,30 @@ Confirmed on-chain via the EAS Sepolia GraphQL API. Reproduce: `node src/agent.t
 
 ---
 
+## 4. Multilingual screening — catching what a Latin-only screen clears (Tencent #32)
+
+A sanctions screen that only matches Latin script **false-clears** a sanctioned entity typed in its native script.
+Axiom romanizes the name first and screens every form, keeping the most restrictive result.
+
+| Input (native script) | Latin-only screen | Axiom multilingual (`/api/multilingual`) |
+|-----------------------|-------------------|------------------------------------------|
+| `Рособоронэкспорт` (Rosoboronexport, RU) | Clear ❌ | **BLOCK** ✅ (via `rosoboronexport`) |
+| `Гарантекс` (Garantex, RU — OFAC SDN) | Clear ❌ | **BLOCK** ✅ (via `garantex`) |
+| `杭州海康威视` (Hikvision, CN) | Clear | REVIEW — flagged; resolve via registered Latin name / LEI |
+
+Reproduce: `node src/multilingual.ts "Рособоронэкспорт"` or `POST /api/multilingual {"name":"Гарантекс"}`.
+
+## 5. Sanctions-screen reliability control
+
+Every continuous watch cycle self-verifies the screen against two controls before trusting any result:
+a known OFAC SDN (**Garantex** — must be flagged) and a known-clean company (**Boliden AB** — must be cleared).
+If either fails, the run is marked unreliable and no CLEAR is trusted. Verified passing: `node src/screen_control.ts`.
+
+## Tests
+
+`npm test` → **8/8 passing** (offline: multilingual romanization, OFAC address screening across chains, including
+that the 2025-delisted Tornado router correctly reads clear). `node --test tests/*.test.ts`.
+
 ## How to verify any receipt
 
 Every paid answer resolves on the public node with no wallet — use the **signal hash**:
