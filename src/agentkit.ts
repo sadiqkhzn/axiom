@@ -18,6 +18,7 @@
 
 import { z } from 'zod';
 import { ClearanceAgent, type Decision, type EvidencePack } from './agent.ts';
+import { screenAddress, looksLikeAddress } from './ofac_addresses.ts';
 // @coinbase/agentkit is loaded lazily inside telegraphSpendGuardProvider() so this module (and the core
 // spendGuard below) load with no AgentKit dependency — AgentKit pulls in @solana/kit, whose exports map
 // trips Node's native TypeScript loader, though it resolves fine under an AgentKit app's bundler.
@@ -53,12 +54,16 @@ export async function spendGuard(input: {
     website: input.website,
   });
   const withinCap = input.amountUsd <= capUsd;
-  const allowed = evidence.decision === 'GO' && withinCap;
-  const reason = allowed
-    ? `Clearance GO within $${capUsd} cap — spend allowed.`
-    : !withinCap
-      ? `Spend $${input.amountUsd} exceeds authorised cap $${capUsd} — blocked.`
-      : `Clearance ${evidence.decision} — spend blocked.`;
+  // If a destination wallet address is given, screen it directly against OFAC's digital-currency SDN set.
+  const addrSanctioned = input.to && looksLikeAddress(input.to) ? screenAddress(input.to).sanctioned : false;
+  const allowed = evidence.decision === 'GO' && withinCap && !addrSanctioned;
+  const reason = addrSanctioned
+    ? `Destination address is on the OFAC SDN digital-currency list — blocked.`
+    : allowed
+      ? `Clearance GO within $${capUsd} cap — spend allowed.`
+      : !withinCap
+        ? `Spend $${input.amountUsd} exceeds authorised cap $${capUsd} — blocked.`
+        : `Clearance ${evidence.decision} — spend blocked.`;
   return {
     allowed,
     action: allowed ? 'ALLOW_SPEND' : 'BLOCK_SPEND',

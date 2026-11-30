@@ -7,6 +7,7 @@ GO / REVIEW / STOP verdict, and returns **ALLOW_SPEND** only on a clean GO withi
 transfer on that verdict and capital never leaves on an unscreened or sanctioned counterparty.
 
 - **Env:** `EVM_PRIVATE_KEY` (burner, for the Telegraph x402 payments). Caps enforced in `src/wallet.ts`.
+- A destination wallet address is also screened against OFAC's digital-currency SDN set (EVM/Solana/Bitcoin) — a sanctioned `to` is an immediate block.
 - **SDK:** `@coinbase/agentkit` (`customActionProvider`), loaded lazily so the core guard runs without it.
 
 ## Run it

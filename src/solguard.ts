@@ -14,6 +14,7 @@
 //   node src/solguard.ts --selftest        # USDC (clean) vs PYUSD (Token-2022 extensions)
 
 import { ClearanceAgent, type Decision } from './agent.ts';
+import { screenAddress, looksLikeAddress, type AddressScreen } from './ofac_addresses.ts';
 
 const RPC = process.env.SOLANA_RPC || 'https://api.mainnet-beta.solana.com';
 const SPL_TOKEN = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
@@ -83,29 +84,41 @@ export type GuardVerdict = {
   mint: MintInspection;
   payee: string | null;
   clearance: Decision | null;
+  addressScreen: AddressScreen | null;
 };
 
-// Fail-closed verdict over the mint inspection and (if a payee name is given) the Telegraph clearance.
+// Fail-closed verdict over the mint inspection and, for `to`, either an OFAC crypto-address screen (when it is a
+// wallet address) or a Telegraph clearance (when it is a payee name).
 export async function guardTransfer(input: { mint: string; to?: string; website?: string; rpc?: string; settle?: boolean }): Promise<GuardVerdict> {
   const mint = await inspectMint(input.mint, input.rpc ?? RPC);
   let clearance: Decision | null = null;
+  let addressScreen: AddressScreen | null = null;
   const reasons: string[] = [];
 
   if (input.to) {
-    const agent = new ClearanceAgent({ settle: input.settle ?? false });
-    const pack = await agent.clear({ counterparty: input.to, order: null, website: input.website });
-    clearance = pack.decision;
-    if (clearance === 'STOP') reasons.push(`payee "${input.to}" failed sanctions/identity clearance`);
-    else if (clearance === 'REVIEW') reasons.push(`payee "${input.to}" clearance is REVIEW (possible match)`);
+    if (looksLikeAddress(input.to)) {
+      // The destination is a wallet address — screen it directly against OFAC's digital-currency SDN set.
+      addressScreen = screenAddress(input.to);
+      if (addressScreen.sanctioned) reasons.push(`destination ${addressScreen.chain} address is on the OFAC SDN digital-currency list`);
+    } else {
+      const agent = new ClearanceAgent({ settle: input.settle ?? false });
+      const pack = await agent.clear({ counterparty: input.to, order: null, website: input.website });
+      clearance = pack.decision;
+      if (clearance === 'STOP') reasons.push(`payee "${input.to}" failed sanctions/identity clearance`);
+      else if (clearance === 'REVIEW') reasons.push(`payee "${input.to}" clearance is REVIEW (possible match)`);
+    }
   }
 
   for (const r of mint.risks) reasons.push(`${r.flag}: ${r.note}`);
 
-  const hasReject = mint.risks.some((r) => r.severity === 'reject') || clearance === 'STOP';
+  const hasReject = mint.risks.some((r) => r.severity === 'reject') || clearance === 'STOP' || addressScreen?.sanctioned === true;
   const hasReview = mint.risks.some((r) => r.severity === 'review') || clearance === 'REVIEW';
   const action = hasReject ? 'REJECT' : hasReview ? 'REVIEW' : 'RELEASE';
-  if (action === 'RELEASE') reasons.push(`${mint.program} mint with no holder-risk extensions${clearance === 'GO' ? ' and payee cleared' : ''}`);
-  return { action, reasons, mint, payee: input.to ?? null, clearance };
+  if (action === 'RELEASE') {
+    const cleared = clearance === 'GO' ? ' and payee cleared' : addressScreen && !addressScreen.sanctioned ? ' and destination not OFAC-listed' : '';
+    reasons.push(`${mint.program} mint with no holder-risk extensions${cleared}`);
+  }
+  return { action, reasons, mint, payee: input.to ?? null, clearance, addressScreen };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

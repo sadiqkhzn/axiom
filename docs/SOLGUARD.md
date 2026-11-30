@@ -7,8 +7,10 @@ checks, in the Axiom pattern:
    at risk: a **permanent delegate** (can move or burn your tokens from any account), a **transfer hook** (runs a
    program on every transfer and can block or redirect it), a **transfer fee** (silently shrinks the amount), a
    **non-transferable** or **default-frozen** mint. Deterministic, keyless, read-only.
-2. **Payee clearance (from Telegraph).** If the payee is named, clear it — legal identity + sanctions + site
-   safety → GO / REVIEW / STOP, each with a receipt.
+2. **Payee screen.** If `to` is a **wallet address**, screen it directly against OFAC's digital-currency SDN set
+   (EVM, Solana and Bitcoin addresses OFAC publishes) — a sanctioned destination is an immediate REJECT. If `to`
+   is a **name**, clear it on Telegraph instead — legal identity + sanctions + site safety → GO / REVIEW / STOP,
+   each with a receipt.
 
 The verdict is **RELEASE / REVIEW / REJECT**, defaulting to REVIEW or REJECT whenever a check is uncertain or
 alarming — never a blind RELEASE. It inspects and screens; it never signs or sends.
@@ -25,9 +27,10 @@ node src/solguard.ts <mint> --to "Supplier Co" --website sup.com  # mint risk + 
 Verified live:
 
 ```
-USDC  EPjFWdd5…  [spl-token]        -> RELEASE   (no holder-risk extensions)
-PYUSD 2b1kV6Dk…  [token-2022]       -> REVIEW    (permanentDelegate, transferHook, transferFeeConfig, mintAuthority active)
-USDC  + payee Rosoboronexport       -> REJECT    (payee failed sanctions clearance)
+USDC  EPjFWdd5…  [spl-token]            -> RELEASE   (no holder-risk extensions)
+PYUSD 2b1kV6Dk…  [token-2022]           -> REVIEW    (permanentDelegate, transferHook, transferFeeConfig, mintAuthority active)
+USDC  + payee Rosoboronexport           -> REJECT    (payee failed sanctions clearance)
+USDC  + to 0x0330…e54a (OFAC SDN addr)  -> REJECT    (destination on the OFAC digital-currency SDN list)
 ```
 
 `inspectMint(mint)` and `guardTransfer({ mint, to?, website? })` are exported. A legitimate Token-2022 token (PYUSD
