@@ -1,0 +1,39 @@
+// Source for api/multilingual.js — multilingual counterparty screening (Tencent #32).
+//   npx esbuild apisrc/multilingual.ts --bundle --platform=node --format=esm --packages=external --outfile=api/multilingual.js
+//
+//   POST { "name": "Рособоронэкспорт" }
+// Romanizes a non-Latin name and screens every form, keeping the most restrictive result — so a sanctioned entity
+// typed in Cyrillic/Arabic is caught, not falsely cleared. Each screen is a real paid Telegraph call with receipts.
+
+import { screenMultilingual, renderMultilingual } from '../src/multilingual.ts';
+
+export const config = { maxDuration: 60 };
+
+const PER_IP_PER_DAY = 10;
+const hits = new Map<string, { day: string; n: number }>();
+function overLimit(ip: string): boolean {
+  const day = new Date().toISOString().slice(0, 10);
+  const h = hits.get(ip);
+  if (!h || h.day !== day) { hits.set(ip, { day, n: 1 }); return false; }
+  if (h.n >= PER_IP_PER_DAY) return true;
+  h.n += 1;
+  return false;
+}
+
+export default async function handler(req: any, res: any): Promise<void> {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') { res.status(405).json({ error: 'use POST' }); return; }
+  const body = (req.body && typeof req.body === 'object') ? req.body : {};
+  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0]!.trim() || 'anon';
+  if (overLimit(ip)) { res.status(429).json({ error: 'daily limit reached for this IP, try again tomorrow' }); return; }
+  if (!process.env.EVM_PRIVATE_KEY) { res.status(500).json({ error: 'server wallet not configured' }); return; }
+  try {
+    const name = String(body.name ?? body.counterparty ?? '').slice(0, 200).trim();
+    if (!name) { res.status(400).json({ error: 'give a name (any script)' }); return; }
+    const result = await screenMultilingual(name);
+    res.status(200).json({ ...result, text: renderMultilingual(result) });
+  } catch (e) {
+    res.status(200).json({ error: `the screen did not complete: ${(e as Error).message}` });
+  }
+}

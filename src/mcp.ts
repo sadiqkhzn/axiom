@@ -22,6 +22,7 @@ import { investigate, renderInvestigation } from './investigate.ts';
 import { assessTreasury, renderTreasury, type Position } from './treasury.ts';
 import { planSettlement, renderSettlement } from './crosschain.ts';
 import { assessAll, renderAssurance } from './rpc_assurance.ts';
+import { screenMultilingual, renderMultilingual } from './multilingual.ts';
 
 const text = (s: string) => ({ content: [{ type: 'text' as const, text: s }] });
 
@@ -158,6 +159,19 @@ server.registerTool(
   async ({ chains }) => {
     const results = await assessAll(chains);
     return text(results.map(renderAssurance).join('\n\n'));
+  },
+);
+
+server.registerTool(
+  'telegraph_screen_multilingual',
+  {
+    title: 'Multilingual sanctions screen',
+    description: 'Screen a counterparty whose name may be in a non-Latin script (Cyrillic, Arabic, CJK). Romanizes the name and screens every form against Telegraph sanctions, keeping the most restrictive result — so a sanctioned entity typed in its native script is caught, not falsely cleared. Returns CLEAR / REVIEW / BLOCK with receipts.',
+    inputSchema: { name: z.string().describe('the counterparty name in any script, e.g. "Рособоронэкспорт"') },
+  },
+  async ({ name }) => {
+    const r = await screenMultilingual(name);
+    return text(renderMultilingual(r));
   },
 );
 
