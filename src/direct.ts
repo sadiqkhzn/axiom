@@ -57,8 +57,9 @@ function subjectOf(task: string, intent: keyof typeof SPECIALISTS): string {
   if (intent === 'URL_SAFE_GENERAL') {
     const u = task.match(/\bhttps?:\/\/\S+/i);
     if (u) return u[0].replace(/[).,?!"'”’]+$/, '');
+    // A bare domain must be sent as an absolute http(s) URL — the url-scan miner rejects a schemeless host.
     const d = task.match(/\b([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?)/i);
-    if (d) return d[1].replace(/[).,?!"'”’]+$/, '');
+    if (d) return `https://${d[1].replace(/[).,?!"'”’]+$/, '')}`;
   }
   // A quoted phrase is the strongest signal.
   const quoted = task.match(/["'“‘]([^"'”’]{2,})["'”’]/);

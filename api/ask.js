@@ -1,3 +1,7 @@
+// src/direct.ts
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 // src/telegraph.ts
 var BASE_SEPOLIA = "eip155:84532";
 var ETHEREUM_SEPOLIA = "eip155:11155111";
@@ -285,40 +289,44 @@ function payingFetchFromKey(privateKey, guard) {
   return { fetch: wrapFetchWithPayment(fetch, client), address: account.address };
 }
 
-// api/ask.ts
-var config = { maxDuration: 60 };
+// src/direct.ts
 var SPECIALISTS = {
-  SANCTIONS_SCREENING_MATCH_GENERAL: { minerId: "731002", endpoint: "/screen", param: "name", label: "Sanctions screen", source: "US OFAC, UN, EU, UK lists" },
-  B2B_IDENTITY_ENRICHMENT_GENERAL: { minerId: "731005", endpoint: "/enrich", param: "name", label: "B2B identity", source: "Global LEI Index" },
-  URL_SAFE_GENERAL: { minerId: "731006", endpoint: "/url-scan", param: "url", label: "URL/TLS safety", source: "URLhaus, phishunt, CERT Polska" }
+  // endpoint + param are each miner's CANONICAL intent_mapping values (not the public alias), so the node's
+  // direct-by-id buy matches what the miner serves.
+  SANCTIONS_SCREENING_MATCH_GENERAL: { minerId: "731002", method: "GET", endpoint: "/screen", param: "name", label: "Sanctions screen" },
+  B2B_IDENTITY_ENRICHMENT_GENERAL: { minerId: "731005", method: "GET", endpoint: "/enrich", param: "name", label: "B2B identity" },
+  URL_SAFE_GENERAL: { minerId: "731006", method: "GET", endpoint: "/url-scan", param: "url", label: "URL/TLS safety" }
 };
-function classify(t) {
-  const s = t.toLowerCase();
-  if (/\b(sanction|ofac|sdn|watch\s?list|blocklist|embargo)/.test(s)) return "SANCTIONS_SCREENING_MATCH_GENERAL";
-  if (/\bhttps?:\/\/|\b(tls|ssl|certificate|domain safe|url safe|is .* safe)\b/.test(s)) return "URL_SAFE_GENERAL";
-  if (/\b(company|entity|lei|legal name|jurisdiction|incorporat|who\s+is .*(ltd|inc|corp|pty)|enrich)\b/.test(s)) return "B2B_IDENTITY_ENRICHMENT_GENERAL";
+function classify(task) {
+  const t = task.toLowerCase();
+  if (/\b(sanction|ofac|sdn|watch\s?list|blocklist|embargo)/.test(t)) return "SANCTIONS_SCREENING_MATCH_GENERAL";
+  if (/\bhttps?:\/\/|\b(tls|ssl|certificate|domain safe|url safe|is .* safe)\b/.test(t)) return "URL_SAFE_GENERAL";
+  if (/\b(company|entity|lei|legal name|jurisdiction|incorporat|who is .*(ltd|inc|corp|pty)|enrich)\b/.test(t)) return "B2B_IDENTITY_ENRICHMENT_GENERAL";
   return null;
 }
-var SUBJECT_STOP = new Set("ofac sdn ofsi un eu uk us usa lei tls ssl url ssn vat iban swift bic treasury sanction sanctions sanctioned watchlist watch blocklist blacklist embargo listed company companies entity entities business firm legal jurisdiction incorporated registered exact government a an the is are was were be been do does did can could would should it on in of to for by with from against per and or not any all please check screen screened scan lookup look resolve enrich verify about who what which whose when where why how tell me give show list lists name named".split(/\s+/));
-function stripEdges(w) {
-  return w.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, "");
-}
+var SUBJECT_STOP = new Set(
+  "ofac sdn ofsi un eu uk us usa lei tls ssl url ssn vat iban swift bic treasury sanction sanctions sanctioned watchlist watch blocklist blacklist embargo listed company companies entity entities business firm legal jurisdiction incorporated registered exact government a an the is are was were be been do does did can could would should it on in of to for by with from against per and or not any all please check screen screened scan lookup look resolve enrich verify about who what which whose when where why how tell me give show list lists name named".split(
+    /\s+/
+  )
+);
+var stripEdges = (w) => w.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, "");
 function subjectOf(task, intent) {
   if (intent === "URL_SAFE_GENERAL") {
     const u = task.match(/\bhttps?:\/\/\S+/i);
     if (u) return u[0].replace(/[).,?!"'”’]+$/, "");
     const d = task.match(/\b([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?)/i);
-    if (d) return d[1].replace(/[).,?!"'”’]+$/, "");
+    if (d) return `https://${d[1].replace(/[).,?!"'”’]+$/, "")}`;
   }
-  const q = task.match(/["'“‘]([^"'”’]{2,})["'”’]/);
-  if (q) return q[1].trim();
+  const quoted = task.match(/["'“‘]([^"'”’]{2,})["'”’]/);
+  if (quoted) return quoted[1].trim();
   const tokens = task.replace(/[?.!,;:]+/g, " ").split(/\s+/).filter(Boolean);
   const isEntity = (w) => {
     const bare = stripEdges(w);
     if (!bare || SUBJECT_STOP.has(bare.toLowerCase())) return false;
     return /^[A-Z]/.test(bare) || /\d/.test(bare);
   };
-  let best = [], cur = [];
+  let best = [];
+  let cur = [];
   for (const w of tokens) {
     if (isEntity(w)) {
       cur.push(stripEdges(w));
@@ -326,33 +334,95 @@ function subjectOf(task, intent) {
     } else cur = [];
   }
   if (best.length) return best.join(" ");
-  return task.replace(/^[^A-Za-z0-9]*/, "").replace(/\b(please|is|are|was|does|do|did|check|screen|scan|look\s*up|resolve|enrich|verify|tell me about|who\s+is|what\s+is|the\s+company|the\s+entity|company|entity|the|on|in|of|to|for|against|per|any|a|an|exact|lei|ofac|sdn|ofsi|sanctions?|sanctioned|watch\s*list|blocklist|embargo|government|list|name)\b/gi, " ").replace(/[?.]+\s*$/, "").replace(/["'“”‘’]/g, "").replace(/\s+/g, " ").trim() || task.trim();
+  return task.replace(/^[^A-Za-z0-9]*/, "").replace(
+    /\b(please|is|are|was|does|do|did|check|screen|scan|look\s*up|resolve|enrich|verify|tell me about|who\s+is|what\s+is|the\s+company|the\s+entity|company|entity|the|on|in|of|to|for|against|per|any|a|an|exact|lei|ofac|sdn|ofsi|sanctions?|sanctioned|watch\s*list|blocklist|embargo|government|list|name)\b/gi,
+    " "
+  ).replace(/[?.]+\s*$/, "").replace(/["'“”‘’]/g, "").replace(/\s+/g, " ").trim() || task.trim();
 }
-var DAILY_MAX = 50;
-var IP_MAX = 3;
-var IP_WINDOW_S = 600;
-async function kv(cmd) {
-  const url = process.env.KV_REST_API_URL, tok = process.env.KV_REST_API_TOKEN;
-  if (!url || !tok) return null;
+function loadKey() {
+  if (process.env.EVM_PRIVATE_KEY) return process.env.EVM_PRIVATE_KEY;
+  const envPath = fileURLToPath(new URL("../.env", import.meta.url));
+  const m = readFileSync(envPath, "utf8").match(/^EVM_PRIVATE_KEY=(.+)$/m);
+  if (!m) throw new Error("EVM_PRIVATE_KEY not found in .env (copy .env.example to .env and set it)");
+  return m[1].trim();
+}
+async function runDirect(task, forcedIntent) {
+  const t0 = Date.now();
+  const mapped = forcedIntent || classify(task);
+  const spec = mapped && SPECIALISTS[mapped] ? SPECIALISTS[mapped] : null;
+  const route = spec ? "specialist" : "ranked";
+  const base = {
+    task,
+    intent: spec ? mapped : forcedIntent ?? null,
+    specialist: spec ? spec.label : "ranked routing",
+    route,
+    minerId: spec ? spec.minerId : null,
+    answer: null,
+    costUsd: null,
+    receiptHash: null,
+    signalHash: null,
+    verified: null,
+    ms: 0
+  };
+  const limiter = new SpendLimiter({ perCallUusdc: 5e4, dailyUusdc: 5e5, store: new MemorySpendStore() });
+  const guard = new PaymentGuard(limiter);
+  const wallet = payingFetchFromKey(loadKey(), guard);
+  const client = new TelegraphClient({ payingFetch: wallet.fetch, guard, limiter });
   try {
-    const r = await fetch(`${url}/${cmd}`, { headers: { Authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout(4e3) });
-    if (!r.ok) return null;
-    const d = await r.json().catch(() => null);
-    return typeof d?.result === "number" ? d.result : null;
-  } catch {
-    return null;
+    const buy = spec ? await client.askMiner(spec.minerId, spec.method, spec.endpoint, { [spec.param]: subjectOf(task, mapped) }) : await client.ask(task);
+    let verified = null;
+    if (buy.signalHash) {
+      const chk = await checkPurchase(client, buy).catch(() => null);
+      verified = chk ? chk.published && (chk.nodeVerified ?? false) && (chk.sameAnswer ?? false) : null;
+    }
+    return {
+      task,
+      intent: buy.intent ?? base.intent,
+      specialist: spec ? spec.label : buy.minerName || "ranked routing",
+      route,
+      minerId: buy.minerId || base.minerId,
+      answer: buy.result,
+      costUsd: buy.costUsd,
+      receiptHash: buy.receipt?.receipt_hash ?? null,
+      signalHash: buy.signalHash,
+      verified,
+      ms: Date.now() - t0
+    };
+  } catch (err) {
+    return { ...base, ms: Date.now() - t0, error: err.message };
   }
 }
-async function overLimit(ip) {
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const args = process.argv.slice(2);
+  let forced;
+  const ix = args.indexOf("--intent");
+  if (ix >= 0) {
+    forced = args[ix + 1];
+    args.splice(ix, 2);
+  }
+  const task = args.join(" ").trim();
+  if (!task) {
+    console.error('usage: node direct.ts [--intent INTENT] "<task>"');
+    process.exit(1);
+  }
+  const out = await runDirect(task, forced);
+  console.log(JSON.stringify(out, null, 2));
+}
+
+// apisrc/ask.ts
+var config = { maxDuration: 60 };
+var PER_IP_PER_DAY = 20;
+var hits = /* @__PURE__ */ new Map();
+function overLimit(ip) {
   const day = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-  const n = await kv(`incr/axiom:day:${day}`);
-  if (n === 1) await kv(`expire/axiom:day:${day}/172800`);
-  if (n !== null && n > DAILY_MAX) return "The live demo has hit its daily budget. The three examples below are real verified runs.";
-  const win = Math.floor(Date.now() / (IP_WINDOW_S * 1e3));
-  const m = await kv(`incr/axiom:ip:${ip}:${win}`);
-  if (m === 1) await kv(`expire/axiom:ip:${ip}:${win}/${IP_WINDOW_S}`);
-  if (m !== null && m > IP_MAX) return "Too many requests from here. Give it a minute, or try the examples below.";
-  return null;
+  const h = hits.get(ip);
+  if (!h || h.day !== day) {
+    hits.set(ip, { day, n: 1 });
+    return false;
+  }
+  if (h.n >= PER_IP_PER_DAY) return true;
+  h.n += 1;
+  return false;
 }
 async function handler(req, res) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -366,45 +436,32 @@ async function handler(req, res) {
     res.status(400).json({ error: "give a task" });
     return;
   }
-  const intent = classify(task);
-  const spec = intent ? SPECIALISTS[intent] : null;
   const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "anon";
-  const limited = await overLimit(ip);
-  if (limited) {
-    res.status(429).json({ error: limited });
+  if (overLimit(ip)) {
+    res.status(429).json({ error: "daily limit reached for this IP, try again tomorrow" });
     return;
   }
-  const key = process.env.EVM_PRIVATE_KEY;
-  if (!key) {
+  if (!process.env.EVM_PRIVATE_KEY) {
     res.status(500).json({ error: "server wallet not configured" });
     return;
   }
-  const limiter = new SpendLimiter({ perCallUusdc: 5e4, dailyUusdc: 2e6, store: new MemorySpendStore() });
-  const guard = new PaymentGuard(limiter);
-  const wallet = payingFetchFromKey(key, guard);
-  const client = new TelegraphClient({ payingFetch: wallet.fetch, guard, limiter });
-  try {
-    const buy = spec ? await client.askMiner(spec.minerId, "GET", spec.endpoint, { [spec.param]: subjectOf(task, intent) }) : await client.ask(task);
-    let verified = false;
-    if (buy.signalHash) {
-      const chk = await checkPurchase(client, buy).catch(() => null);
-      verified = !!chk && chk.published && (chk.nodeVerified ?? false) && (chk.sameAnswer ?? false);
-    }
-    const a = buy.result;
-    const answer = typeof a === "string" ? a : a?.summary || a?.answer || JSON.stringify(a);
-    res.status(200).json({
-      answer,
-      specialist: spec ? spec.label : buy.minerName || "ranked specialist",
-      source: spec ? spec.source : buy.minerName ? `${buy.minerName}${buy.intent ? ` (ranked #1 for ${buy.intent})` : ""}` : "top-ranked specialist",
-      route: spec ? "specialist" : "ranked",
-      costUsd: buy.costUsd ?? 0.01,
-      receiptHash: buy.receipt?.receipt_hash ?? "",
-      signalHash: buy.signalHash ?? "",
-      verified
-    });
-  } catch (e) {
-    res.status(200).json({ error: "The call did not complete. The examples below are real verified runs you can check now." });
+  const r = await runDirect(task);
+  if (r.error || r.answer == null) {
+    res.status(200).json({ error: `the answer did not complete: ${r.error ?? "no answer returned"}` });
+    return;
   }
+  const a = r.answer;
+  const answer = typeof a === "string" ? a : a?.summary || a?.answer || JSON.stringify(a);
+  res.status(200).json({
+    answer,
+    specialist: r.specialist ?? "ranked specialist",
+    route: r.route ?? "ranked",
+    intent: r.intent,
+    costUsd: r.costUsd ?? 0.01,
+    receiptHash: r.receiptHash ?? "",
+    signalHash: r.signalHash ?? "",
+    verified: r.verified ?? false
+  });
 }
 export {
   config,
