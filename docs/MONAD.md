@@ -41,12 +41,19 @@ node src/monad.ts "Is Rosoboronexport on the OFAC sanctions list?"
 `ExactEvmScheme`), capped at 0.10 USDC per call and to the Monad testnet USDC only. Other developers can reuse it
 to settle any Monad x402 charge, Telegraph or not.
 
-## Status (honest, testnet only)
+## Status — verified end-to-end (testnet only)
 
-- The **402 challenge, verification and settlement** path is wired against the **public Monad facilitator** and
-  verified end-to-end for the challenge (the exact Monad USDC `accepts` is emitted, confirmed locally and live).
-- A completed **paid** run needs the payer wallet funded with Monad testnet USDC from the **Circle faucet**
-  (`https://faucet.circle.com`, select USDC + Monad Testnet; one request per 2 hours; web UI only — there is no
-  programmatic faucet). The facilitator covers gas, so no MON is required. Once funded, `node src/monad.ts`
-  completes the settlement and records it.
-- No real money: Monad **testnet** USDC throughout.
+A full paid run has been completed on Monad testnet:
+
+- Client paid $0.01 Circle USDC on Monad over x402; the facilitator settled it on-chain (and covered gas).
+- **Monad settlement tx:** [`0xc2e8682e765c91951ed6c8f45bd33ded956533e7f78b009f8b54fd6e3be32b92`](https://testnet.monadexplorer.com/tx/0xc2e8682e765c91951ed6c8f45bd33ded956533e7f78b009f8b54fd6e3be32b92)
+  — status success, block 84,079,738, Circle USDC on `eip155:10143`.
+- The gateway then bought the answer from Telegraph miner `731002` and returned it with
+  **Telegraph receipt** `0xdbb78fc42429a6e096b278949b9c45ae239cb3530268acf6e8f1f82ef8408c14` and
+  **signal** `0x0d4da7d407a01f967bc3342a59d9e52c9f7abbd04dedc2c6f659d50c56b3d42c` (node-verified),
+  answering "Listed — Rosoboronexport matches JSC ROSOBORONEXPORT on the EU and US OFAC lists. Block."
+
+Reproduce: fund a wallet with Monad testnet USDC from the **Circle faucet** (`https://faucet.circle.com`,
+USDC + Monad Testnet; 20 USDC per 2 hours; web UI, reCAPTCHA-gated — no programmatic faucet), then run
+`node src/monad.ts "<task>"`. The facilitator covers gas, so no MON is required. No real money: Monad
+**testnet** USDC throughout.
