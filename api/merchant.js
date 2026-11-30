@@ -1,0 +1,977 @@
+var __defProp = Object.defineProperty;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __esm = (fn, res, err) => function __init() {
+  if (err) throw err[0];
+  try {
+    return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+  } catch (e) {
+    throw err = [e], e;
+  }
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+
+// src/attest.ts
+var attest_exports = {};
+__export(attest_exports, {
+  SCHEMA_UID: () => SCHEMA_UID,
+  anchorDecision: () => anchorDecision
+});
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import {
+  createPublicClient,
+  createWalletClient,
+  http,
+  keccak256,
+  encodePacked,
+  encodeAbiParameters,
+  parseAbiParameters,
+  decodeEventLog,
+  zeroAddress
+} from "viem";
+import { sepolia } from "viem/chains";
+import { privateKeyToAccount as privateKeyToAccount2 } from "viem/accounts";
+function loadKey() {
+  let k = process.env.EVM_PRIVATE_KEY;
+  if (!k) {
+    const m = readFileSync(fileURLToPath(new URL("../.env", import.meta.url)), "utf8").match(/^EVM_PRIVATE_KEY=(.+)$/m);
+    if (!m) throw new Error("EVM_PRIVATE_KEY not set");
+    k = m[1].trim().replace(/^["']|["']$/g, "");
+  }
+  return k.startsWith("0x") ? k : `0x${k}`;
+}
+async function ensureSchema() {
+  const s = await pub.readContract({ address: REGISTRY, abi: REGISTRY_ABI, functionName: "getSchema", args: [SCHEMA_UID] });
+  if (s?.schema && s.schema.length > 0) return;
+  const hash = await wallet.writeContract({ address: REGISTRY, abi: REGISTRY_ABI, functionName: "register", args: [SCHEMA, RESOLVER, REVOCABLE] });
+  await pub.waitForTransactionReceipt({ hash });
+}
+async function anchorDecision(input) {
+  await ensureSchema();
+  const data = encodeAbiParameters(
+    parseAbiParameters("string subject,string decision,string receipts,uint64 timestamp"),
+    [input.subject, input.decision, (input.receipts ?? []).join(","), BigInt(Math.floor(Date.now() / 1e3))]
+  );
+  const txHash = await wallet.writeContract({
+    address: EAS,
+    abi: EAS_ABI,
+    functionName: "attest",
+    args: [{ schema: SCHEMA_UID, data: { recipient: zeroAddress, expirationTime: 0n, revocable: REVOCABLE, refUID: ZERO32, data, value: 0n } }]
+  });
+  const receipt = await pub.waitForTransactionReceipt({ hash: txHash });
+  let uid = ZERO32;
+  for (const log of receipt.logs) {
+    try {
+      const d = decodeEventLog({ abi: EAS_ABI, data: log.data, topics: log.topics });
+      if (d.eventName === "Attested") {
+        uid = d.args.uid;
+        break;
+      }
+    } catch {
+    }
+  }
+  return { uid, url: `https://sepolia.easscan.org/attestation/view/${uid}`, txHash, schemaUID: SCHEMA_UID };
+}
+var EAS, REGISTRY, SCHEMA, RESOLVER, REVOCABLE, ZERO32, REGISTRY_ABI, EAS_ABI, account, pub, wallet, SCHEMA_UID;
+var init_attest = __esm({
+  async "src/attest.ts"() {
+    EAS = "0xC2679fBD37d54388Ce493F1DB75320D236e1815e";
+    REGISTRY = "0x0a7E2Ff54e76B8E6659aedc9103FB21c038050D0";
+    SCHEMA = "string subject,string decision,string receipts,uint64 timestamp";
+    RESOLVER = zeroAddress;
+    REVOCABLE = true;
+    ZERO32 = "0x0000000000000000000000000000000000000000000000000000000000000000";
+    REGISTRY_ABI = [
+      { type: "function", name: "getSchema", stateMutability: "view", inputs: [{ name: "uid", type: "bytes32" }], outputs: [{ type: "tuple", components: [{ name: "uid", type: "bytes32" }, { name: "resolver", type: "address" }, { name: "revocable", type: "bool" }, { name: "schema", type: "string" }] }] },
+      { type: "function", name: "register", stateMutability: "nonpayable", inputs: [{ name: "schema", type: "string" }, { name: "resolver", type: "address" }, { name: "revocable", type: "bool" }], outputs: [{ type: "bytes32" }] }
+    ];
+    EAS_ABI = [
+      { type: "function", name: "attest", stateMutability: "payable", inputs: [{ name: "request", type: "tuple", components: [{ name: "schema", type: "bytes32" }, { name: "data", type: "tuple", components: [{ name: "recipient", type: "address" }, { name: "expirationTime", type: "uint64" }, { name: "revocable", type: "bool" }, { name: "refUID", type: "bytes32" }, { name: "data", type: "bytes" }, { name: "value", type: "uint256" }] }] }], outputs: [{ type: "bytes32" }] },
+      { type: "event", name: "Attested", inputs: [{ name: "recipient", type: "address", indexed: true }, { name: "attester", type: "address", indexed: true }, { name: "uid", type: "bytes32", indexed: false }, { name: "schemaUID", type: "bytes32", indexed: true }] }
+    ];
+    account = privateKeyToAccount2(loadKey());
+    pub = createPublicClient({ chain: sepolia, transport: http() });
+    wallet = createWalletClient({ account, chain: sepolia, transport: http() });
+    SCHEMA_UID = keccak256(encodePacked(["string", "address", "bool"], [SCHEMA, RESOLVER, REVOCABLE]));
+    if (import.meta.url === `file://${process.argv[1]}`) {
+      const [subject = "Siemens AG", decision = "GO", receiptsCsv = ""] = process.argv.slice(2);
+      const a = await anchorDecision({ subject, decision, receipts: receiptsCsv ? receiptsCsv.split(",") : [] });
+      console.log(JSON.stringify(a, null, 2));
+    }
+  }
+});
+
+// src/merchant.ts
+import { readFileSync as readFileSync3 } from "node:fs";
+import { fileURLToPath as fileURLToPath3 } from "node:url";
+
+// src/agent.ts
+import { readFileSync as readFileSync2 } from "node:fs";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
+
+// src/telegraph.ts
+var BASE_SEPOLIA = "eip155:84532";
+var ETHEREUM_SEPOLIA = "eip155:11155111";
+var TEST_NETWORKS = [ETHEREUM_SEPOLIA, BASE_SEPOLIA];
+var TEST_USDC = {
+  [ETHEREUM_SEPOLIA]: "0xcc194e1a843B658526D0D5C431f670028582Ae17",
+  [BASE_SEPOLIA]: "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
+};
+var isTestUsdc = (network, asset) => !!asset && TEST_USDC[network]?.toLowerCase() === asset.toLowerCase();
+var DEFAULT_NODE = "https://devnode.telegraphprotocol.com";
+var TelegraphError = class extends Error {
+  code;
+  details;
+  constructor(code, message, details) {
+    super(message);
+    this.code = code;
+    this.details = details;
+  }
+};
+var MemorySpendStore = class {
+  day = "";
+  total = 0;
+  roll(day) {
+    if (day !== this.day) {
+      this.day = day;
+      this.total = 0;
+    }
+  }
+  async reserve(day, amount, cap) {
+    this.roll(day);
+    if (this.total + amount > cap) return false;
+    this.total += amount;
+    return true;
+  }
+  async spent(day) {
+    this.roll(day);
+    return this.total;
+  }
+};
+var SpendLimiter = class {
+  perCall;
+  daily;
+  now;
+  store;
+  constructor(options) {
+    this.perCall = options.perCallUusdc;
+    this.daily = options.dailyUusdc;
+    this.now = options.now ?? (() => /* @__PURE__ */ new Date());
+    this.store = options.store ?? new MemorySpendStore();
+  }
+  today() {
+    return this.now().toISOString().slice(0, 10);
+  }
+  validate(amount) {
+    if (!isAmount(amount)) throw new TelegraphError("BAD_AMOUNT", `refusing to pay a non-numeric or negative amount (${String(amount)})`);
+    if (amount > this.perCall) throw new TelegraphError("OVER_PER_CALL_CAP", `quoted ${amount} uUSDC is over the per-call cap of ${this.perCall}`);
+  }
+  async fromStore(read) {
+    try {
+      return await read();
+    } catch (error) {
+      throw new TelegraphError("SPEND_RECORD_UNAVAILABLE", `the spending record could not be reached, so nothing is paid (${error.message})`);
+    }
+  }
+  // Before asking to pay: refuses early, but binds nothing. Only reserve() counts money.
+  async check(amount) {
+    this.validate(amount);
+    const spent = await this.fromStore(() => this.store.spent(this.today()));
+    if (spent + amount > this.daily) throw new TelegraphError("OVER_DAILY_CAP", `quoted ${amount} uUSDC would pass the daily cap of ${this.daily} (spent ${spent})`);
+  }
+  // Counts the amount against today's cap, or refuses. Called just before a payment is signed.
+  async reserve(amount) {
+    this.validate(amount);
+    const reserved = await this.fromStore(() => this.store.reserve(this.today(), amount, this.daily));
+    if (!reserved) throw new TelegraphError("OVER_DAILY_CAP", `quoted ${amount} uUSDC would pass the daily cap of ${this.daily}`);
+  }
+  async spent() {
+    return this.fromStore(() => this.store.spent(this.today()));
+  }
+};
+var isAmount = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+var PaymentGuard = class {
+  limiter;
+  expected = null;
+  constructor(limiter) {
+    this.limiter = limiter;
+  }
+  expect(quote) {
+    this.expected = quote;
+  }
+  clear() {
+    this.expected = null;
+  }
+  // Returns why the payment must not be signed, or null after counting it against the caps.
+  async authorize(terms) {
+    const quote = this.expected;
+    if (!quote) return "no purchase is in progress";
+    if (terms.scheme !== "exact" || !TEST_NETWORKS.includes(terms.network)) return `only exact payments on ${TEST_NETWORKS.join(" or ")} are allowed`;
+    if (terms.network !== quote.network) return "network differs from the quote";
+    if (!/^\d+$/.test(terms.amount) || Number(terms.amount) !== quote.amountUusdc) return `amount ${terms.amount} differs from the quoted ${quote.amountUusdc}`;
+    if (terms.payTo.toLowerCase() !== quote.payTo.toLowerCase()) return "pay-to address differs from the quote";
+    if (terms.asset.toLowerCase() !== quote.asset.toLowerCase()) return "asset differs from the quote";
+    try {
+      await this.limiter.reserve(quote.amountUusdc);
+    } catch (error) {
+      return error.message;
+    }
+    return null;
+  }
+};
+function decodeBase64Json(header) {
+  if (!header) return null;
+  try {
+    return JSON.parse(Buffer.from(header, "base64").toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+function quoteFromChallenge(header) {
+  const option = decodeBase64Json(header)?.accepts?.find((a) => a.scheme === "exact" && isTestUsdc(a.network, a.asset));
+  if (!option || !/^\d+$/.test(String(option.amount)) || !option.asset) return null;
+  return { amountUusdc: Number(option.amount), payTo: option.payTo, network: option.network, asset: option.asset };
+}
+var PAID_TIMEOUT_MS = 45e3;
+var PAYMENT_RETRIES = 2;
+var TelegraphClient = class {
+  node;
+  fetchFn;
+  payingFetch;
+  limiter;
+  guard;
+  sleep;
+  // One payment at a time from this wallet: concurrent x402 payments collide on the nonce.
+  queue = Promise.resolve();
+  // A paying fetch must come with the PaymentGuard its signer consults (see wallet.ts), or nothing binds what it signs.
+  constructor(options) {
+    if (options.payingFetch && !options.guard) throw new TelegraphError("NO_GUARD", "a paying fetch needs the PaymentGuard its signer was built with");
+    this.guard = options.guard ?? null;
+    this.node = (options.nodeUrl ?? DEFAULT_NODE).replace(/\/+$/, "");
+    this.fetchFn = options.fetchFn ?? fetch;
+    this.payingFetch = options.payingFetch ?? null;
+    this.limiter = options.limiter;
+    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  }
+  async getJson(path) {
+    const response = await this.fetchFn(`${this.node}${path}`, { signal: AbortSignal.timeout(15e3) });
+    if (!response.ok) throw new TelegraphError(`HTTP_${response.status}`, `Telegraph ${path}: HTTP ${response.status}`);
+    return await response.json();
+  }
+  async miners(intent, limit = 50) {
+    const body = await this.getJson(`/api/miners?intent=${encodeURIComponent(intent)}&limit=${limit}`);
+    return Array.isArray(body) ? body : body.miners;
+  }
+  async intents() {
+    return (await this.getJson("/engine/v1/intents")).intents;
+  }
+  // The unpaid request costs nothing and returns the price.
+  async quote(path, body) {
+    const response = await this.fetchFn(`${this.node}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15e3)
+    });
+    if (response.status !== 402) throw new TelegraphError("NO_CHALLENGE", `expected a 402 price quote from ${path}, got HTTP ${response.status}`);
+    const quote = quoteFromChallenge(response.headers.get("payment-required"));
+    if (!quote) throw new TelegraphError("NO_TEST_NETWORK_OPTION", `the challenge from ${path} offers no exact test-USDC payment on a supported test network (${TEST_NETWORKS.join(", ")})`);
+    return quote;
+  }
+  ask(query, context) {
+    return this.buy("/engine/v1/ask", context ? { query, context } : { query });
+  }
+  // Names the intent instead of describing it in words, so the node cannot route the request to another intent family.
+  askIntent(intent, params) {
+    return this.buy("/engine/v1/ask", { intent, params });
+  }
+  askMiner(minerId, method, endpoint, payload) {
+    return this.buy(`/engine/v1/ask/${encodeURIComponent(minerId)}`, { method, endpoint, payload });
+  }
+  buy(path, body) {
+    const run2 = this.queue.then(() => this.buyNow(path, body));
+    this.queue = run2.catch(() => void 0);
+    return run2;
+  }
+  async buyNow(path, body) {
+    if (!this.payingFetch) throw new TelegraphError("NO_WALLET", "no paying wallet is configured (set the burner wallet key)");
+    const quote = await this.quote(path, body);
+    await this.limiter.check(quote.amountUusdc);
+    const started = Date.now();
+    const deadline = AbortSignal.timeout(PAID_TIMEOUT_MS);
+    let response = null;
+    this.guard.expect(quote);
+    try {
+      for (let attempt = 0; attempt <= PAYMENT_RETRIES; attempt++) {
+        response = await this.payingFetch(`${this.node}${path}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: deadline
+        });
+        if (response.status !== 402 || attempt === PAYMENT_RETRIES) break;
+        await this.sleep(500 * (attempt + 1));
+      }
+    } catch (error) {
+      if (error instanceof TelegraphError) throw error;
+      throw new TelegraphError("PAYMENT_FAILED", `payment not completed: ${error.message}`);
+    } finally {
+      this.guard.clear();
+    }
+    const data = await response.json().catch(() => null);
+    if (response.status === 402) throw new TelegraphError("PAYMENT_NOT_ACCEPTED", "payment was not accepted after retries");
+    if (response.status === 422) throw new TelegraphError("PREDICTED_TO_FAIL", data?.error ?? "request is predicted to fail", data);
+    if (!response.ok || !data) throw new TelegraphError(`HTTP_${response.status}`, data?.error ?? `Telegraph answered HTTP ${response.status}`, data);
+    const receipt = decodeBase64Json(response.headers.get("x-telegraph-receipt"));
+    const signalHash = data.signal_hash ?? null;
+    return {
+      minerId: data.miner_id ?? "",
+      minerName: data.miner_name ?? "",
+      intent: data.intent ?? null,
+      endpoint: data.endpoint ?? null,
+      reasoning: data.reasoning ?? null,
+      result: (signalHash ? await this.recordedAnswer(signalHash) : void 0) ?? data.result ?? null,
+      costUsd: data.cost_usd ?? quote.amountUusdc / 1e6,
+      durationMs: data.duration_ms ?? Date.now() - started,
+      signalHash,
+      receipt
+    };
+  }
+  // The answer in the paid reply is a shortened copy (some fields only, an empty list sent as null). The full answer
+  // the miner returned is what the node records under the signal hash, and what checkPurchase compares a pack against,
+  // so that is the one kept. The lookup is free; if the record is not there yet, the reply's copy is kept instead.
+  async recordedAnswer(signalHash) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const record = await this.signal(signalHash).catch(() => null);
+      if (record?.signal_hash === signalHash && record.payload && "response" in record.payload) return record.payload.response;
+      if (attempt === 0) await this.sleep(1e3);
+    }
+    return void 0;
+  }
+  async signal(hash) {
+    const response = await this.fetchFn(`${this.node}/engine/v1/signal/${encodeURIComponent(hash)}`, { signal: AbortSignal.timeout(15e3) });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new TelegraphError(`HTTP_${response.status}`, `signal lookup: HTTP ${response.status}`);
+    return await response.json();
+  }
+};
+function sameJson(a, b) {
+  if (a === b) return true;
+  if (typeof a !== typeof b || a === null || b === null || typeof a !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => sameJson(a[k], b[k]));
+}
+async function checkPurchase(client, purchase) {
+  if (!purchase.signalHash) throw new TelegraphError("NO_SIGNAL", "this purchase has no signal hash to check");
+  const record = await client.signal(purchase.signalHash);
+  if (!record) return { signalHash: purchase.signalHash, published: false, nodeVerified: null, sameAnswer: null, sameMiner: null, record: null };
+  return {
+    signalHash: purchase.signalHash,
+    published: record.signal_hash === purchase.signalHash,
+    nodeVerified: record.verification?.verified ?? null,
+    sameAnswer: "response" in record.payload ? sameJson(record.payload.response, purchase.result) : null,
+    sameMiner: record.payload.subnet_id ? record.payload.subnet_id === purchase.minerId : null,
+    record
+  };
+}
+
+// src/wallet.ts
+import { x402Client } from "@x402/core/client";
+import { ExactEvmScheme } from "@x402/evm";
+import { wrapFetchWithPayment } from "@x402/fetch";
+import { privateKeyToAccount } from "viem/accounts";
+function payingFetchFromKey(privateKey, guard) {
+  if (!privateKey) throw new TelegraphError("NO_WALLET", "EVM_PRIVATE_KEY is not set");
+  if (!/^0x[0-9a-fA-F]{64}$/.test(privateKey)) throw new TelegraphError("BAD_WALLET_KEY", "EVM_PRIVATE_KEY must be 0x followed by 64 hex characters");
+  const account2 = privateKeyToAccount(privateKey);
+  const client = new x402Client();
+  for (const network of TEST_NETWORKS) client.register(network, new ExactEvmScheme(account2));
+  client.setSpendControls({ allowedAssets: [{ network: ETHEREUM_SEPOLIA, asset: TEST_USDC[ETHEREUM_SEPOLIA] }] });
+  client.onBeforePaymentCreation(async ({ selectedRequirements: terms }) => {
+    const reason = await guard.authorize(terms);
+    return reason ? { abort: true, reason } : void 0;
+  });
+  return { fetch: wrapFetchWithPayment(fetch, client), address: account2.address };
+}
+
+// src/settle.ts
+import { execFile } from "node:child_process";
+
+// src/paysh.ts
+function parseWwwAuthenticate(header) {
+  const out = {};
+  const body = header.replace(/^Payment\s+/i, "");
+  for (const m of body.matchAll(/(\w+)="([^"]*)"/g)) out[m[1]] = m[2];
+  return out;
+}
+function decodeB64Json(b64) {
+  try {
+    return JSON.parse(Buffer.from(b64, "base64").toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+function parseCharge(headers, acceptsBody) {
+  const wa = headers.get("www-authenticate");
+  if (!wa || !/^Payment\b/i.test(wa)) return null;
+  const fields = parseWwwAuthenticate(wa);
+  if (fields.method !== "solana") return null;
+  const accepts = acceptsBody?.accepts?.find((a) => a?.protocol === "mpp" || a?.scheme === "charge");
+  if (!accepts) return null;
+  const req = fields.request ? decodeB64Json(fields.request) : null;
+  const md = req?.methodDetails ?? {};
+  const decimals = typeof md.decimals === "number" ? md.decimals : 6;
+  const amount = String(accepts.amount ?? req?.amount ?? "0");
+  return {
+    realm: fields.realm ?? accepts.realm ?? "",
+    method: fields.method,
+    intent: fields.intent ?? "charge",
+    protocol: accepts.protocol ?? "mpp",
+    scheme: accepts.scheme ?? "charge",
+    caip2Network: accepts.network ?? "",
+    amountBaseUnits: amount,
+    amountUsd: Number(amount) / 10 ** decimals,
+    tokenMint: req?.currency ?? "",
+    currencyLabel: accepts.currency ?? "USDC",
+    payTo: accepts.payTo ?? req?.recipient ?? "",
+    description: fields.description,
+    expires: fields.expires,
+    challengeId: fields.id,
+    methodDetails: {
+      decimals,
+      feePayer: Boolean(md.feePayer),
+      feePayerKey: md.feePayerKey,
+      network: md.network ?? "",
+      recentBlockhash: md.recentBlockhash,
+      tokenProgram: md.tokenProgram
+    },
+    rawRequestB64: fields.request ?? ""
+  };
+}
+async function quoteCharge(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(2e4) });
+  if (r.status !== 402) throw new Error(`expected 402 from ${url}, got ${r.status}`);
+  const body = await r.json().catch(() => ({}));
+  const spec = parseCharge(r.headers, body);
+  if (!spec) throw new Error(`no Pay.sh Solana charge in the 402 from ${url}`);
+  return spec;
+}
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const url = process.argv[2] || "https://debugger.pay.sh/mpp/quote/AAPL";
+  const spec = await quoteCharge(url);
+  console.log(JSON.stringify(spec, null, 2));
+}
+
+// src/settle.ts
+var DEFAULT_PAYSH_URL = process.env.PAYSH_URL || "https://debugger.pay.sh/mpp/quote/AAPL";
+function configuredMode() {
+  const m = (process.env.PAYSH_MODE || "quote").toLowerCase();
+  return m === "sandbox" || m === "devnet" ? m : "quote";
+}
+var payToolPath;
+function findPayTool() {
+  if (payToolPath !== void 0) return Promise.resolve(payToolPath);
+  return new Promise((resolve) => {
+    execFile("sh", ["-lc", "command -v pay || true"], { timeout: 5e3 }, (_e, stdout) => {
+      payToolPath = stdout.trim() || null;
+      resolve(payToolPath);
+    });
+  });
+}
+function run(cmd, args, timeoutMs) {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
+      resolve({ ok: !err, out: `${stdout}
+${stderr}` });
+    });
+  });
+}
+async function accountNetwork(account2) {
+  const { out } = await run("pay", ["account", "list"], 1e4);
+  const plain = out.replace(/\x1b\[[0-9;]*m/g, "");
+  let net = null;
+  for (const raw of plain.split("\n")) {
+    const header = raw.match(/^([a-z]+):\s*$/i);
+    if (header) {
+      net = header[1].toLowerCase();
+      continue;
+    }
+    if (net && new RegExp(`\\b${account2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(raw)) return net;
+  }
+  return null;
+}
+var SAFE_NETWORKS = /* @__PURE__ */ new Set(["localnet", "devnet", "testnet"]);
+function captureSignature(out) {
+  const sig = out.replace(/\x1b\[[0-9;]*m/g, "").match(/\b[1-9A-HJ-NP-Za-km-z]{80,90}\b/);
+  return sig ? sig[0] : null;
+}
+function captureContent(out) {
+  const m = out.match(/\{[\s\S]*\}/g);
+  if (!m) return null;
+  try {
+    return JSON.parse(m[m.length - 1]);
+  } catch {
+    return null;
+  }
+}
+function settlementError(content) {
+  if (content && typeof content === "object" && "error" in content) {
+    const e = content.error;
+    if (e && typeof e === "object" && "message" in e) return String(e.message);
+    return typeof e === "string" ? e : "payment rejected";
+  }
+  return null;
+}
+async function settleSpend(opts) {
+  const url = opts.url || DEFAULT_PAYSH_URL;
+  const mode = configuredMode();
+  const base = { rail: "Pay.sh (Solana)", settled: false, mode, chargeUrl: url, amountUsd: opts.amountUsd, memo: opts.memo };
+  try {
+    const charge = await quoteCharge(url);
+    base.network = charge.caip2Network;
+    base.tokenMint = charge.tokenMint;
+    base.payTo = charge.payTo;
+    base.feePayer = charge.methodDetails.feePayer;
+  } catch (e) {
+    base.note = `could not read Pay.sh charge: ${e.message}`;
+    return base;
+  }
+  if (mode === "quote") {
+    base.note = "charge terms read; settlement execution off (set PAYSH_MODE=sandbox|devnet to execute test-token settlement)";
+    return base;
+  }
+  const tool = await findPayTool();
+  if (!tool) {
+    base.note = "charge terms read; `pay` tool not installed, settlement not executed";
+    return base;
+  }
+  if (mode === "sandbox") {
+    const { ok: ok2, out: out2 } = await run("pay", ["--sandbox", "fetch", url], 3e4);
+    const content2 = captureContent(out2);
+    const rejected2 = settlementError(content2);
+    if (rejected2) {
+      base.note = `sandbox settlement rejected: ${rejected2}`;
+      return base;
+    }
+    if (!ok2 && content2 == null) {
+      base.note = `sandbox settlement unavailable (${out2.trim().slice(0, 160)})`;
+      return base;
+    }
+    return { ...base, settled: true, gatedContent: content2, txSignature: captureSignature(out2) };
+  }
+  const account2 = process.env.PAYSH_ACCOUNT;
+  if (!account2) {
+    base.note = "devnet mode needs PAYSH_ACCOUNT=<devnet account name>; settlement not executed";
+    return base;
+  }
+  const net = await accountNetwork(account2);
+  if (!net) {
+    base.note = `account "${account2}" not found in pay account list; settlement not executed`;
+    return base;
+  }
+  if (!SAFE_NETWORKS.has(net)) {
+    base.account = account2;
+    base.note = `REFUSED: account "${account2}" is on ${net}, not a test network; no real-money settlement is ever executed`;
+    return base;
+  }
+  const { ok, out } = await run("pay", ["fetch", "--from", account2, url], 4e4);
+  base.account = account2;
+  const content = captureContent(out);
+  const rejected = settlementError(content);
+  if (rejected) {
+    base.note = `devnet settlement rejected: ${rejected}`;
+    return base;
+  }
+  if (!ok && content == null) {
+    base.note = `devnet settlement unavailable (${out.trim().slice(0, 160)})`;
+    return base;
+  }
+  return { ...base, settled: true, gatedContent: content, txSignature: captureSignature(out) };
+}
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const amount = Number(process.argv[2] ?? "0.01");
+  const s = await settleSpend({ amountUsd: amount, memo: "manual settle test" });
+  console.log(JSON.stringify(s, null, 2));
+}
+
+// src/agent.ts
+var IDENTITY = { key: "identity", label: "Legal identity", minerId: "731005", endpoint: "/enrich", param: "name" };
+var SANCTIONS = { key: "sanctions", label: "Sanctions screen", minerId: "731002", endpoint: "/screen", param: "name" };
+var URLSAFE = { key: "website", label: "Website safety", minerId: "731006", endpoint: "/url-scan", param: "url" };
+function loadKey2() {
+  if (process.env.EVM_PRIVATE_KEY) return process.env.EVM_PRIVATE_KEY;
+  const envPath = fileURLToPath2(new URL("../.env", import.meta.url));
+  const m = readFileSync2(envPath, "utf8").match(/^EVM_PRIVATE_KEY=(.+)$/m);
+  if (!m) throw new Error("EVM_PRIVATE_KEY not found in .env (copy .env.example to .env and set it)");
+  return m[1].trim();
+}
+function readSanctions(a) {
+  const label = String(a?.label ?? a?.verdict ?? a?.status ?? "").toUpperCase();
+  const summary = String(a?.summary ?? a?.answer ?? "").trim();
+  if (/\bBLOCK|MATCH|LISTED|SDN\b/.test(label) || /\bBLOCK\b/.test(summary.toUpperCase())) {
+    return { verdict: summary || "Sanctions match \u2014 BLOCK", flag: "stop" };
+  }
+  if (/\bREVIEW|PARTIAL|POSSIBLE\b/.test(label) || /\bREVIEW\b/.test(summary.toUpperCase())) {
+    return { verdict: summary || "Possible match \u2014 REVIEW", flag: "review" };
+  }
+  if (/\bCLEAR|NO MATCH|CLEARED\b/.test(label) || /\bCLEAR\b/.test(summary.toUpperCase())) {
+    return { verdict: summary || "No sanctions match \u2014 CLEAR", flag: "ok" };
+  }
+  return { verdict: summary || "Sanctions verdict unavailable", flag: "review" };
+}
+function readIdentity(a) {
+  const found = a?.found === true || Boolean(a?.lei || a?.legal_name);
+  const status = String(a?.status ?? "").toUpperCase();
+  const name = a?.legal_name ?? a?.company ?? null;
+  const lei = a?.lei ?? null;
+  if (found && lei && status === "ACTIVE") {
+    return { verdict: `Registered: ${name} (LEI ${lei}, ${a?.jurisdiction ?? "?"}, ACTIVE)`, flag: "ok" };
+  }
+  if (found) {
+    return { verdict: `Resolved ${name ?? "entity"}${lei ? ` (LEI ${lei})` : ""}${status ? `, status ${status}` : ", no active LEI"} \u2014 confirm before paying`, flag: "review" };
+  }
+  return { verdict: "No registered legal entity resolved \u2014 confirm the counterparty before paying", flag: "review" };
+}
+function readWebsite(a) {
+  const summary = String(a?.summary ?? a?.answer ?? "").trim();
+  const verdict = String(a?.verdict ?? a?.label ?? a?.status ?? "").toLowerCase();
+  if (a?.safe === true || verdict === "safe") return { verdict: summary || "Website safe", flag: "ok" };
+  if (a?.safe === false || /malicious|phishing|unsafe|typosquat|scam|suspicious/.test(verdict)) {
+    return { verdict: summary || "Website flagged unsafe", flag: "review" };
+  }
+  if (typeof a?.risk === "number") {
+    return a.risk >= 0.5 ? { verdict: summary || `Elevated risk ${a.risk}`, flag: "review" } : { verdict: summary || "Website within risk tolerance", flag: "ok" };
+  }
+  return { verdict: summary || "Website verdict unavailable", flag: "ok" };
+}
+var READERS = {
+  identity: readIdentity,
+  sanctions: readSanctions,
+  website: readWebsite
+};
+var ClearanceAgent = class {
+  client;
+  settleOn;
+  constructor(opts) {
+    if (opts?.client) {
+      this.client = opts.client;
+    } else {
+      const limiter = new SpendLimiter({ perCallUusdc: 5e4, dailyUusdc: 5e5, store: new MemorySpendStore() });
+      const guard = new PaymentGuard(limiter);
+      const wallet2 = payingFetchFromKey(loadKey2(), guard);
+      this.client = new TelegraphClient({ payingFetch: wallet2.fetch, guard, limiter });
+    }
+    this.settleOn = opts?.settle ?? true;
+  }
+  async buy(spec, query) {
+    const base = {
+      key: spec.key,
+      label: spec.label,
+      minerId: spec.minerId,
+      query,
+      verdict: "",
+      flag: "review",
+      answer: null,
+      costUsd: null,
+      receiptHash: null,
+      signalHash: null,
+      verified: null,
+      settlement: null
+    };
+    try {
+      let p;
+      try {
+        p = await this.client.askMiner(spec.minerId, "GET", spec.endpoint, { [spec.param]: query });
+      } catch {
+        p = await this.client.askMiner(spec.minerId, "GET", spec.endpoint, { [spec.param]: query });
+      }
+      let verified = null;
+      if (p.signalHash) {
+        const chk = await checkPurchase(this.client, p).catch(() => null);
+        verified = chk ? chk.published && (chk.nodeVerified ?? false) && (chk.sameAnswer ?? false) : null;
+      }
+      const read = READERS[spec.key](p.result);
+      const settlement = this.settleOn ? await settleSpend({ amountUsd: p.costUsd ?? 0.01, memo: `${spec.label}: ${query}` }).catch((e) => ({
+        rail: "Pay.sh (Solana)",
+        settled: false,
+        note: `settlement unavailable: ${e.message}`
+      })) : null;
+      return {
+        ...base,
+        answer: p.result,
+        verdict: read.verdict,
+        flag: read.flag,
+        costUsd: p.costUsd,
+        receiptHash: p.receipt?.receipt_hash ?? null,
+        signalHash: p.signalHash,
+        verified,
+        settlement
+      };
+    } catch (err) {
+      return { ...base, error: err.message, verdict: `${spec.label} unavailable`, flag: "review" };
+    }
+  }
+  async clear(input) {
+    const steps = [];
+    steps.push(await this.buy(IDENTITY, input.counterparty));
+    steps.push(await this.buy(SANCTIONS, input.counterparty));
+    if (input.website) {
+      const site = /^https?:\/\//i.test(input.website) ? input.website : `https://${input.website.replace(/^\/+/, "")}`;
+      steps.push(await this.buy(URLSAFE, site));
+    }
+    const rationale = [];
+    let decision = "GO";
+    for (const s of steps) {
+      rationale.push(`${s.label}: ${s.verdict}`);
+      if (s.flag === "stop") decision = "STOP";
+      else if (s.flag === "review" && decision !== "STOP") decision = "REVIEW";
+    }
+    if (decision === "GO") rationale.push("All checks cleared with verified receipts \u2014 safe to release payment.");
+    else if (decision === "STOP") rationale.push("A blocking check failed \u2014 do not release payment.");
+    else rationale.push("At least one check needs human review before releasing payment.");
+    const intelligenceUsd = steps.reduce((n, s) => n + (s.costUsd ?? 0), 0);
+    return {
+      counterparty: input.counterparty,
+      order: input.order ?? null,
+      decision,
+      rationale,
+      steps,
+      spend: {
+        intelligenceUsd: Number(intelligenceUsd.toFixed(6)),
+        telegraphReceipts: steps.filter((s) => s.receiptHash).length,
+        solanaSettlements: steps.filter((s) => s.settlement?.settled).length
+      },
+      intelligenceRail: "Telegraph (per-call test USDC, verifiable receipt + signal hash)",
+      settlementRail: "Pay.sh (Solana devnet USDC, MPP charge)",
+      generatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+  }
+};
+function renderReport(pack) {
+  const L = [];
+  const mark = pack.decision === "GO" ? "GO \u2705" : pack.decision === "STOP" ? "STOP \u26D4" : "REVIEW \u26A0\uFE0F";
+  L.push(`Counterparty clearance \u2014 ${pack.counterparty}`);
+  if (pack.order) L.push(`Order: ${pack.order.amountUsd.toLocaleString("en-US")} ${pack.order.currency}${pack.order.description ? ` (${pack.order.description})` : ""}`);
+  L.push(`Decision: ${mark}`);
+  L.push("");
+  for (const s of pack.steps) {
+    const tag = s.flag === "ok" ? "\u2713" : s.flag === "stop" ? "\u26D4" : "\u26A0\uFE0F";
+    L.push(`${tag} ${s.label} \u2014 ${s.verdict}`);
+    const ev = [];
+    if (s.receiptHash) ev.push(`receipt ${s.receiptHash.slice(0, 14)}\u2026`);
+    if (s.signalHash) ev.push(`signal ${s.signalHash.slice(0, 14)}\u2026`);
+    if (s.verified !== null) ev.push(s.verified ? "node-verified" : "unverified");
+    if (s.settlement) ev.push(s.settlement.settled ? `Solana ${s.settlement.txSignature ? s.settlement.txSignature.slice(0, 12) + "\u2026" : "settled"}` : "settlement pending");
+    if (ev.length) L.push(`    ${ev.join(" \xB7 ")}`);
+    if (s.error) L.push(`    (${s.error})`);
+  }
+  L.push("");
+  L.push(`Intelligence spend: $${pack.spend.intelligenceUsd.toFixed(2)} \xB7 ${pack.spend.telegraphReceipts} Telegraph receipts \xB7 ${pack.spend.solanaSettlements} Solana settlements`);
+  L.push(`Rails: intelligence = ${pack.intelligenceRail}; settlement = ${pack.settlementRail}`);
+  return L.join("\n");
+}
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const args = process.argv.slice(2);
+  let order = null;
+  let website = null;
+  let settle = true;
+  const oi = args.indexOf("--order");
+  if (oi >= 0) {
+    order = { amountUsd: Number(args[oi + 1]), currency: "USD" };
+    args.splice(oi, 2);
+  }
+  const wi = args.indexOf("--website");
+  if (wi >= 0) {
+    website = args[wi + 1] ?? null;
+    args.splice(wi, 2);
+  }
+  const ni = args.indexOf("--no-settle");
+  if (ni >= 0) {
+    settle = false;
+    args.splice(ni, 1);
+  }
+  const ai = args.indexOf("--anchor");
+  let anchor = false;
+  if (ai >= 0) {
+    anchor = true;
+    args.splice(ai, 1);
+  }
+  const counterparty = args.join(" ").trim();
+  if (!counterparty) {
+    console.error('usage: node src/agent.ts "<counterparty>" [--order <usd>] [--website <domain>] [--no-settle] [--anchor]');
+    process.exit(1);
+  }
+  const agent = new ClearanceAgent({ settle });
+  const pack = await agent.clear({ counterparty, order, website });
+  console.log(renderReport(pack));
+  if (anchor) {
+    const { anchorDecision: anchorDecision2 } = await init_attest().then(() => attest_exports);
+    const receipts = pack.steps.map((s) => s.receiptHash).filter((h) => Boolean(h));
+    const a = await anchorDecision2({ subject: counterparty, decision: pack.decision, receipts });
+    console.log(`
+EAS attestation: ${a.url}`);
+  }
+  console.log("\n--- evidence (json) ---");
+  console.log(JSON.stringify(pack, null, 2));
+}
+
+// src/merchant.ts
+var ARK_URL = process.env.ARK_BASE_URL || "https://ark.ap-southeast.bytepluses.com/api/v3/chat/completions";
+var ARK_MODEL = process.env.BYTEDANCE_MODEL || "deepseek-v4-flash-260425";
+function envFromFile(name) {
+  try {
+    const m = readFileSync3(fileURLToPath3(new URL("../.env", import.meta.url)), "utf8").match(new RegExp(`^${name}=(.+)$`, "m"));
+    return m ? m[1].trim().replace(/^["']|["']$/g, "") : null;
+  } catch {
+    return null;
+  }
+}
+function arkKey() {
+  return process.env.ARK_API_KEY || process.env.BYTEDANCE_ARK_API_KEY || envFromFile("ARK_API_KEY") || envFromFile("BYTEDANCE_ARK_API_KEY") || null;
+}
+var MARKET_RULES = {
+  DE: "EU: CE marking, EU responsible person, German-language listing, WEEE/packaging registration.",
+  EU: "EU: CE marking, EU responsible person, local-language listing, WEEE/packaging registration.",
+  JP: "Japan: PSE mark for electronics, Japanese-language listing, importer of record.",
+  BR: "Brazil: INMETRO/ANATEL certification where applicable, Portuguese listing, import tax (II) + ICMS.",
+  US: "US: FCC for electronics, English listing, Prop 65 warning where applicable.",
+  UK: "UK: UKCA marking, UK responsible person, English listing."
+};
+function deterministicListing(product, merchant, markets) {
+  return {
+    title: `${product} \u2014 by ${merchant}`,
+    description: `${product} from ${merchant}, an identity-verified and sanctions-cleared supplier. Ships internationally.`,
+    localized: markets.map((m) => ({
+      market: m,
+      copy: `${product} (${m}) \u2014 from ${merchant}. Verified supplier.`,
+      marketAccess: MARKET_RULES[m.toUpperCase()] ?? `${m}: confirm local labelling, language and certification requirements.`
+    })),
+    imagePrompt: `Studio product photograph of ${product}, clean white background, soft shadow, e-commerce hero shot, no text.`,
+    mode: "deterministic",
+    model: ARK_MODEL
+  };
+}
+async function generateListing(product, merchant, markets) {
+  const base = deterministicListing(product, merchant, markets);
+  const key = arkKey();
+  if (!key) return base;
+  try {
+    const res = await fetch(ARK_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: ARK_MODEL,
+        temperature: 0.3,
+        max_tokens: 500,
+        messages: [
+          { role: "system", content: "Write an accurate e-commerce product title and description. State nothing beyond the verified facts given. Return plain text: first line title, then description." },
+          { role: "user", content: JSON.stringify({ product, merchant: `${merchant} (identity-verified, sanctions-clear)`, markets }) }
+        ]
+      }),
+      signal: AbortSignal.timeout(15e3)
+    });
+    if (!res.ok) return { ...base, mode: "ark_error_fallback" };
+    const d = await res.json();
+    const text = String(d?.choices?.[0]?.message?.content ?? "").trim();
+    if (!text) return { ...base, mode: "ark_error_fallback" };
+    const [title, ...body] = text.split("\n").filter(Boolean);
+    return { ...base, title: title.slice(0, 140), description: body.join(" ").trim() || base.description, mode: "live_ark", model: d?.model || ARK_MODEL };
+  } catch {
+    return { ...base, mode: "ark_error_fallback" };
+  }
+}
+async function listProduct(input) {
+  const markets = (input.markets && input.markets.length ? input.markets : ["US", "DE", "JP"]).map((m) => m.toUpperCase());
+  const clearance = await new ClearanceAgent({ settle: false }).clear({ counterparty: input.merchant, website: input.website ?? null });
+  const receipts = clearance.steps.filter((s) => s.receiptHash).length;
+  if (clearance.decision === "STOP") {
+    const why = clearance.rationale.find((r) => /sanction|blocked|unsafe/i.test(r)) ?? "a blocking check failed";
+    return { merchant: input.merchant, product: input.product, decision: "BLOCK", listing: null, rationale: `No listing generated \u2014 the merchant is blocked: ${why}`, receipts, clearance };
+  }
+  if (clearance.decision === "REVIEW") {
+    return { merchant: input.merchant, product: input.product, decision: "REVIEW", listing: null, rationale: "Listing withheld \u2014 the merchant needs human review before publishing.", receipts, clearance };
+  }
+  const listing = await generateListing(input.product, input.merchant, markets);
+  return { merchant: input.merchant, product: input.product, decision: "LIST", listing, rationale: `Merchant clears; market-ready listing produced for ${markets.join(", ")}.`, receipts, clearance };
+}
+function renderMerchant(r) {
+  const L = [];
+  const mark = r.decision === "LIST" ? "LIST \u2705" : r.decision === "BLOCK" ? "BLOCK \u26D4" : "REVIEW \u26A0\uFE0F";
+  L.push(`Merchant & product intelligence \u2014 ${r.product} / ${r.merchant}`);
+  L.push(`${mark}   ${r.receipts} verified receipts`);
+  L.push(`  ${r.rationale}`);
+  if (r.listing) {
+    L.push(`  Generator: ${r.listing.mode === "live_ark" ? `ByteDance ModelArk (${r.listing.model})` : r.listing.mode === "ark_error_fallback" ? "deterministic (ModelArk not enabled)" : "deterministic (set ARK_API_KEY)"}`);
+    L.push(`  Title: ${r.listing.title}`);
+    L.push(`  Image prompt (Seedream): ${r.listing.imagePrompt}`);
+    for (const m of r.listing.localized) L.push(`   \xB7 ${m.market}: ${m.marketAccess}`);
+  }
+  return L.join("\n");
+}
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const [merchant, product, markets] = process.argv.slice(2);
+  if (merchant && product) {
+    console.log(renderMerchant(await listProduct({ merchant, product, markets: markets ? markets.split(",") : void 0 })));
+  } else {
+    console.log(renderMerchant(await listProduct({ merchant: "Siemens AG", product: "industrial sensor", website: "siemens.com", markets: ["US", "DE", "JP"] })));
+    console.log("\n" + "=".repeat(72));
+    console.log(renderMerchant(await listProduct({ merchant: "Rosoboronexport", product: "export goods" })));
+  }
+}
+
+// apisrc/merchant.ts
+var config = { maxDuration: 60 };
+var PER_IP_PER_DAY = 10;
+var hits = /* @__PURE__ */ new Map();
+function overLimit(ip) {
+  const day = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  const h = hits.get(ip);
+  if (!h || h.day !== day) {
+    hits.set(ip, { day, n: 1 });
+    return false;
+  }
+  if (h.n >= PER_IP_PER_DAY) return true;
+  h.n += 1;
+  return false;
+}
+async function handler(req, res) {
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  if (req.method !== "POST") {
+    res.status(405).json({ error: "use POST" });
+    return;
+  }
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "anon";
+  if (overLimit(ip)) {
+    res.status(429).json({ error: "daily limit reached for this IP, try again tomorrow" });
+    return;
+  }
+  if (!process.env.EVM_PRIVATE_KEY) {
+    res.status(500).json({ error: "server wallet not configured" });
+    return;
+  }
+  try {
+    const merchant = String(body.merchant ?? "").slice(0, 200).trim();
+    const product = String(body.product ?? "").slice(0, 200).trim();
+    if (!merchant || !product) {
+      res.status(400).json({ error: "give a merchant and a product" });
+      return;
+    }
+    const website = body.website ? String(body.website).slice(0, 200) : null;
+    const markets = Array.isArray(body.markets) ? body.markets.slice(0, 8).map((m) => String(m).slice(0, 4)) : void 0;
+    const result = await listProduct({ merchant, product, website, markets });
+    res.status(200).json({ ...result, text: renderMerchant(result) });
+  } catch (e) {
+    res.status(200).json({ error: `the listing did not complete: ${e.message}` });
+  }
+}
+export {
+  config,
+  handler as default
+};
