@@ -74,6 +74,16 @@ node src/paysh.ts                                                               
 The wallet key is read from `.env` and is never logged. Payments are capped at 0.05 USD per call and 0.50 USD per
 day, on testnet only.
 
+## Agents built on this
+
+Two commercial agents compose Axiom's verified answers into a decision with a money trail:
+
+- **Counterparty clearance** ([docs/AGENT.md](docs/AGENT.md)) — buys legal identity, sanctions and website
+  safety before a payment is released and returns GO / REVIEW / STOP with the full evidence pack, settling each
+  spend on Solana via Pay.sh. `node src/agent.ts "Siemens AG" --order 250000 --website siemens.com`
+- **Continuous enterprise intelligence** ([docs/MONITOR.md](docs/MONITOR.md)) — the same investigation on a
+  schedule, raising an alert only when a counterparty's standing materially changes. `node src/monitor.ts`
+
 ## Settlement
 
 Calls are paid per request over the x402 protocol. Today that runs in test USDC on Ethereum Sepolia, enforced by a

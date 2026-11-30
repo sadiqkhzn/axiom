@@ -9,3 +9,4 @@ dist/
 web/.playwright-mcp/
 .vercel
 .env*
+.watch-state.json
