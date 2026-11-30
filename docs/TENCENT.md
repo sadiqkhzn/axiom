@@ -1,5 +1,8 @@
 # Enterprise decision assurance — Hunyuan-powered
 
+> **Go live easily:** set `OPENROUTER_API_KEY` and the reasoner runs Tencent's Hunyuan models through OpenRouter (`tencent/hy4-flash`), no Tencent Cloud account needed. `HUNYUAN_API_KEY` uses Tencent Cloud directly. Without either, a deterministic fallback runs.
+
+
 Tencent use case #01. The point: a model deciding **alone** will approve a counterparty it cannot actually
 check; the **same model on independently verified Telegraph evidence** stops it. `src/assurance.ts` runs both and
 shows the comparison, so you see the intelligence change the decision.
