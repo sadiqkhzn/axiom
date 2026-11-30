@@ -1,0 +1,40 @@
+{
+  "name": "axiom-telegraph",
+  "version": "0.1.0",
+  "description": "Verified, receipted answers and counterparty clearance for agents, from the Telegraph network. No API key.",
+  "type": "module",
+  "main": "index.mjs",
+  "types": "index.d.ts",
+  "bin": {
+    "axiom-telegraph": "cli.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "index.d.ts",
+    "cli.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "telegraph",
+    "x402",
+    "sanctions-screening",
+    "counterparty",
+    "verified",
+    "receipts",
+    "ai-agents",
+    "agent-tools",
+    "clearance"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sadiqkhzn/axiom.git",
+    "directory": "sdk"
+  },
+  "homepage": "https://axiom-telegraph.vercel.app",
+  "license": "MIT",
+  "sideEffects": false
+}

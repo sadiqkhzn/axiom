@@ -137,6 +137,22 @@ for risky Token-2022 extensions (permanent delegate, transfer hook, transfer fee
 named payee on Telegraph, returning RELEASE / REVIEW / REJECT and failing closed before anything is signed.
 `node src/solguard.ts --selftest`
 
+## Use it from your own code
+
+A zero-dependency npm client ([sdk/](sdk/)) wraps the hosted endpoints — no API key:
+
+```bash
+npm install axiom-telegraph
+```
+```js
+import { Axiom } from 'axiom-telegraph';
+const ax = new Axiom();
+const a = await ax.ask('Is Rosoboronexport on the OFAC sanctions list?');   // answer + receipt
+const c = await ax.clear('Siemens AG', { website: 'siemens.com' });          // GO / REVIEW / STOP
+```
+
+Also a CLI: `npx axiom-telegraph ask "Is binance.com safe right now?"`.
+
 ## Settlement
 
 Calls are paid per request over the x402 protocol. Today that runs in test USDC on Ethereum Sepolia, enforced by a
