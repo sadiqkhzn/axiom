@@ -21,6 +21,7 @@ import { ContinuousIntelligence, renderCycle } from './monitor.ts';
 import { investigate, renderInvestigation } from './investigate.ts';
 import { assessTreasury, renderTreasury, type Position } from './treasury.ts';
 import { planSettlement, renderSettlement } from './crosschain.ts';
+import { assessAll, renderAssurance } from './rpc_assurance.ts';
 
 const text = (s: string) => ({ content: [{ type: 'text' as const, text: s }] });
 
@@ -144,6 +145,19 @@ server.registerTool(
   async ({ payee, amountUsd, website, delivered }) => {
     const plan = await planSettlement({ payee, amountUsd, website: website ?? null, delivered });
     return text(renderSettlement(plan));
+  },
+);
+
+server.registerTool(
+  'blockchain_rpc_assurance',
+  {
+    title: 'Blockchain infrastructure assurance',
+    description: 'Independently assess the RPC infrastructure an application relies on: probe multiple public RPC endpoints per chain for chain identity, block freshness and data correctness (do they return the same block hash at the same height?). Flags unreachable, stale, wrong-chain or inconsistent endpoints. No wallet, no spend.',
+    inputSchema: { chains: z.array(z.enum(['eth-sepolia', 'base-sepolia'])).optional().describe('which chains to assess; default all') },
+  },
+  async ({ chains }) => {
+    const results = await assessAll(chains);
+    return text(results.map(renderAssurance).join('\n\n'));
   },
 );
 
