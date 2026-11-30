@@ -1,0 +1,43 @@
+{
+  "name": "Axiom Asset & Counterparty Risk",
+  "version": "1.0.0",
+  "summary": "Verified digital-asset, trading-risk and counterparty intelligence for Animoca Minds agents, bought through Telegraph with a re-checkable receipt on every answer.",
+  "useCase": "Animoca #57 — Minds & Portfolio Intelligence Commercialisation",
+  "about": "A reusable Minds Skill whose underlying callable intelligence service is registered on Telegraph as a Provider. The same capability generates value inside Minds (as a Skill) and through external intelligence sales (independent apps buy it through Telegraph). Testnet only.",
+  "endpointBase": "https://axiom-telegraph.vercel.app",
+  "auth": "none",
+  "tools": [
+    {
+      "name": "screen_token_or_site",
+      "intent": "URL_SCAN_VERDICT",
+      "area": "digital asset intelligence / trading risk",
+      "description": "Score a token site or URL for scam / phishing / typosquat risk before a player or market acts on it.",
+      "method": "POST",
+      "path": "/api/ask",
+      "body": { "task": "Is {subject} safe right now?" },
+      "provider": { "telegraphMinerId": "731006", "name": "counterproof-url-scan" }
+    },
+    {
+      "name": "screen_counterparty",
+      "intent": "SANCTIONS_SCREENING_MATCH",
+      "area": "trading-risk analysis / counterparty",
+      "description": "Clear a counterparty, issuer or trading partner against OFAC/EU/UN/UK sanctions before settlement.",
+      "method": "POST",
+      "path": "/api/agent",
+      "body": { "mode": "clear", "counterparty": "{subject}" },
+      "provider": { "telegraphMinerId": "731002", "name": "counterproof-sanctions-screener" }
+    },
+    {
+      "name": "resolve_entity",
+      "intent": "B2B_IDENTITY",
+      "area": "player-market / entity intelligence",
+      "description": "Resolve a company or issuer to its verified legal entity and LEI (GLEIF), including non-Latin names.",
+      "method": "POST",
+      "path": "/api/ask",
+      "body": { "task": "Identify the legal entity and LEI for {subject}" },
+      "provider": { "telegraphMinerId": "731005", "name": "counterproof-b2b-enrich" }
+    }
+  ],
+  "proof": "Every answer carries a receipt + signal hash re-checkable at GET https://devnode.telegraphprotocol.com/engine/v1/signal/<hash>, with no wallet and no trust in the Skill.",
+  "providerSide": "The callable services are registered Telegraph Providers (miners 731002 / 731005 / 731006), so independent applications outside Minds buy the same intelligence through Telegraph — dual commercial value."
+}
