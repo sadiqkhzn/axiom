@@ -105,6 +105,13 @@ real paid Telegraph calls) and settles the escrow on the verdict — `complete()
 spend over the authorised cap is held even for a clean counterparty. The chain binding is a viem wallet from the
 burner key, so no hosted sandbox sign-in is in the path. `node src/acp.ts --selftest`
 
+And it gates **ByteDance ad creative** on verified intelligence ([docs/BYTEDANCE.md](docs/BYTEDANCE.md)): an
+autonomous campaign clears the advertiser and landing URL on Telegraph first, then generates the creative (ad copy
++ Seedream image prompt + Seedance video storyboard) via ByteDance ModelArk/Doubao, with a creative-QA grade on
+the way out. Clearance is a hard gate — a sanctioned advertiser gets a brand-safety hold and **no** creative. It
+runs with no ByteDance key (deterministic from the verified intel) and upgrades to a live Doubao call when one is
+set. `node src/bytedance.ts "Siemens AG" --url siemens.com`
+
 Between them these cover, on one codebase and one integration: enterprise decision assurance, continuous
 enterprise intelligence, and independent agent/commerce verification — each demonstrated with real paid calls
 and node-verified receipts.
