@@ -132,6 +132,11 @@ And an **Alibaba-style Trade Assurance** flow ([docs/TRADE.md](docs/TRADE.md)) c
 deterministic invoice reconciliation to gate escrow: a supplier payout RELEASES only on a cleared supplier with a
 reconciling invoice, HOLDs a sanctioned supplier, and REVIEWs an invoice that does not add up. `node src/trade.ts`
 
+And a **Solana pre-signature spend-guard** ([docs/SOLGUARD.md](docs/SOLGUARD.md)) inspects a token mint on-chain
+for risky Token-2022 extensions (permanent delegate, transfer hook, transfer fee, non-transferable) and clears a
+named payee on Telegraph, returning RELEASE / REVIEW / REJECT and failing closed before anything is signed.
+`node src/solguard.ts --selftest`
+
 ## Settlement
 
 Calls are paid per request over the x402 protocol. Today that runs in test USDC on Ethereum Sepolia, enforced by a
