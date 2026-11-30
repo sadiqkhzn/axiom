@@ -128,6 +128,10 @@ Any decision can also be **anchored on EAS** ([docs/ATTEST.md](docs/ATTEST.md)):
 Service on Sepolia, publicly re-readable at `sepolia.easscan.org/attestation/view/<uid>` — so the decision, not
 just the purchase, is verifiable on-chain by anyone.
 
+And an **Alibaba-style Trade Assurance** flow ([docs/TRADE.md](docs/TRADE.md)) composes the same clearance with a
+deterministic invoice reconciliation to gate escrow: a supplier payout RELEASES only on a cleared supplier with a
+reconciling invoice, HOLDs a sanctioned supplier, and REVIEWs an invoice that does not add up. `node src/trade.ts`
+
 ## Settlement
 
 Calls are paid per request over the x402 protocol. Today that runs in test USDC on Ethereum Sepolia, enforced by a
