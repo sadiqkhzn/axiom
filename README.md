@@ -76,13 +76,19 @@ day, on testnet only.
 
 ## Agents built on this
 
-Two commercial agents compose Axiom's verified answers into a decision with a money trail:
+Three commercial agents compose Axiom's verified answers into decisions with a money trail:
 
 - **Counterparty clearance** ([docs/AGENT.md](docs/AGENT.md)) — buys legal identity, sanctions and website
   safety before a payment is released and returns GO / REVIEW / STOP with the full evidence pack, settling each
   spend on Solana via Pay.sh. `node src/agent.ts "Siemens AG" --order 250000 --website siemens.com`
 - **Continuous enterprise intelligence** ([docs/MONITOR.md](docs/MONITOR.md)) — the same investigation on a
   schedule, raising an alert only when a counterparty's standing materially changes. `node src/monitor.ts`
+- **Independent output verification** ([docs/VERIFY.md](docs/VERIFY.md)) — grades another agent's work:
+  independently checks its claims against Telegraph and returns COMPLETE / INCORRECT / INCOMPLETE. `node src/verify.ts`
+
+Between them these cover, on one codebase and one integration: enterprise decision assurance, continuous
+enterprise intelligence, and independent agent/commerce verification — each demonstrated with real paid calls
+and node-verified receipts.
 
 ## Settlement
 
