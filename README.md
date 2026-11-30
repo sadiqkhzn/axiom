@@ -86,6 +86,10 @@ Three commercial agents compose Axiom's verified answers into decisions with a m
 - **Independent output verification** ([docs/VERIFY.md](docs/VERIFY.md)) — grades another agent's work:
   independently checks its claims against Telegraph and returns COMPLETE / INCORRECT / INCOMPLETE. `node src/verify.ts`
 
+And a **native MCP integration** ([docs/MCP.md](docs/MCP.md)) exposes all of this — ask, clearance, verification
+and a continuous watch — as Model Context Protocol tools, so any MCP agent (OpenClaw, Hermes, Claude Desktop,
+Cursor) gets Telegraph intelligence natively, with a receipt on every call. `node src/mcp.ts`
+
 Between them these cover, on one codebase and one integration: enterprise decision assurance, continuous
 enterprise intelligence, and independent agent/commerce verification — each demonstrated with real paid calls
 and node-verified receipts.
