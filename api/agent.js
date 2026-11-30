@@ -574,7 +574,12 @@ var ClearanceAgent = class {
       settlement: null
     };
     try {
-      const p = await this.client.askMiner(spec.minerId, "GET", spec.endpoint, { [spec.param]: query });
+      let p;
+      try {
+        p = await this.client.askMiner(spec.minerId, "GET", spec.endpoint, { [spec.param]: query });
+      } catch {
+        p = await this.client.askMiner(spec.minerId, "GET", spec.endpoint, { [spec.param]: query });
+      }
       let verified = null;
       if (p.signalHash) {
         const chk = await checkPurchase(this.client, p).catch(() => null);

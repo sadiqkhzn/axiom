@@ -44,6 +44,32 @@ agent's keyid + an idempotency key) and a **Telegraph intelligence receipt** (re
 `GET /engine/v1/signal/<hash>`). The agent completes the commercially valuable task — a go/stop decision on a
 counterparty — by purchasing several independently-ranked intelligences within the budget it was authorised to spend.
 
+## Verified autonomous procurement (#12)
+
+`src/procure.ts` puts the authorisation to work end to end: investigate a merchant before paying, authorise the
+payment under TAP only if it clears, and independently verify delivery afterwards.
+
+```bash
+node src/procure.ts                              # demo: one blocked merchant + one completed & verified
+node src/procure.ts "Siemens AG" --order 250000
+```
+
+```
+Verified autonomous procurement — Rosoboronexport · order $50,000
+Outcome: BLOCKED_PRE_PROCUREMENT
+   … Sanctions screen — Listed. Matches "JSC ROSOBORONEXPORT" on the EU and US OFAC lists. Block.
+Payment of $50,000 to Rosoboronexport was BLOCKED before procurement — the investigation returned STOP.
+
+Verified autonomous procurement — Siemens AG · order $250,000
+Outcome: DELIVERED_AND_VERIFIED
+  1) Pre-payment investigation → GO (registered LEI, clear, site safe)
+  2) Authorised payment — TAP rfc9421 · keyid axiom-agent-… · idem 14620533
+  3) Post-delivery verification → COMPLETE (delivered as the registered entity)
+```
+
+An unsuitable purchase is prevented, an appropriate one is completed under an authorised payment, and the
+deliverable is independently assessed — each step backed by a Telegraph receipt.
+
 ## Upgrading to the real Visa rail
 
 Run `visa connect` (needs a Visa account; the owner approves in the browser). `src/visa.ts` then automatically uses

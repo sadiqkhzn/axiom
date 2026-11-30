@@ -155,7 +155,10 @@ export class ClearanceAgent {
       signalHash: null, verified: null, settlement: null,
     };
     try {
-      const p: Purchase = await this.client.askMiner(spec.minerId, 'GET', spec.endpoint, { [spec.param]: query });
+      // A single failed buy is usually a transient facilitator/nonce hiccup, so retry once before giving up.
+      let p: Purchase;
+      try { p = await this.client.askMiner(spec.minerId, 'GET', spec.endpoint, { [spec.param]: query }); }
+      catch { p = await this.client.askMiner(spec.minerId, 'GET', spec.endpoint, { [spec.param]: query }); }
       let verified: boolean | null = null;
       if (p.signalHash) {
         const chk = await checkPurchase(this.client, p).catch(() => null);
