@@ -93,6 +93,17 @@ function captureContent(out: string): unknown {
   try { return JSON.parse(m[m.length - 1]!); } catch { return null; }
 }
 
+// The `pay` tool prints an error body (e.g. "Payment rejected: … not enough balance") even when the gated
+// resource was never returned. Such a response is NOT a settlement, so it must never be reported as settled.
+function settlementError(content: unknown): string | null {
+  if (content && typeof content === 'object' && 'error' in content) {
+    const e = (content as { error?: unknown }).error;
+    if (e && typeof e === 'object' && 'message' in e) return String((e as { message?: unknown }).message);
+    return typeof e === 'string' ? e : 'payment rejected';
+  }
+  return null;
+}
+
 export async function settleSpend(opts: { amountUsd: number; memo?: string; url?: string }): Promise<SolanaSettlement> {
   const url = opts.url || DEFAULT_PAYSH_URL;
   const mode = configuredMode();
@@ -124,8 +135,11 @@ export async function settleSpend(opts: { amountUsd: number; memo?: string; url?
   // 2a) Sandbox: local validator, test tokens, no real money.
   if (mode === 'sandbox') {
     const { ok, out } = await run('pay', ['--sandbox', 'fetch', url], 30_000);
-    if (!ok && captureContent(out) == null) { base.note = `sandbox settlement unavailable (${out.trim().slice(0, 160)})`; return base; }
-    return { ...base, settled: true, gatedContent: captureContent(out), txSignature: captureSignature(out) };
+    const content = captureContent(out);
+    const rejected = settlementError(content);
+    if (rejected) { base.note = `sandbox settlement rejected: ${rejected}`; return base; }
+    if (!ok && content == null) { base.note = `sandbox settlement unavailable (${out.trim().slice(0, 160)})`; return base; }
+    return { ...base, settled: true, gatedContent: content, txSignature: captureSignature(out) };
   }
 
   // 2b) Devnet: a named, faucet-funded account. Hard guard — never settle with a mainnet account or the
@@ -141,8 +155,11 @@ export async function settleSpend(opts: { amountUsd: number; memo?: string; url?
   }
   const { ok, out } = await run('pay', ['fetch', '--from', account, url], 40_000);
   base.account = account;
-  if (!ok && captureContent(out) == null) { base.note = `devnet settlement unavailable (${out.trim().slice(0, 160)})`; return base; }
-  return { ...base, settled: true, gatedContent: captureContent(out), txSignature: captureSignature(out) };
+  const content = captureContent(out);
+  const rejected = settlementError(content);
+  if (rejected) { base.note = `devnet settlement rejected: ${rejected}`; return base; }
+  if (!ok && content == null) { base.note = `devnet settlement unavailable (${out.trim().slice(0, 160)})`; return base; }
+  return { ...base, settled: true, gatedContent: content, txSignature: captureSignature(out) };
 }
 
 // CLI: read (and, with PAYSH_MODE set, settle) a single demonstration spend and print the evidence.

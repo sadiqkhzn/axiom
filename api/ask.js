@@ -367,10 +367,7 @@ async function handler(req, res) {
     return;
   }
   const intent = classify(task);
-  if (!intent) {
-    res.status(200).json({ error: "That one is outside the specialists wired up here (sanctions, company identity, URL safety). Try one of those." });
-    return;
-  }
+  const spec = intent ? SPECIALISTS[intent] : null;
   const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "anon";
   const limited = await overLimit(ip);
   if (limited) {
@@ -382,13 +379,12 @@ async function handler(req, res) {
     res.status(500).json({ error: "server wallet not configured" });
     return;
   }
-  const spec = SPECIALISTS[intent];
   const limiter = new SpendLimiter({ perCallUusdc: 5e4, dailyUusdc: 2e6, store: new MemorySpendStore() });
   const guard = new PaymentGuard(limiter);
   const wallet = payingFetchFromKey(key, guard);
   const client = new TelegraphClient({ payingFetch: wallet.fetch, guard, limiter });
   try {
-    const buy = await client.askMiner(spec.minerId, "GET", spec.endpoint, { [spec.param]: subjectOf(task, intent) });
+    const buy = spec ? await client.askMiner(spec.minerId, "GET", spec.endpoint, { [spec.param]: subjectOf(task, intent) }) : await client.ask(task);
     let verified = false;
     if (buy.signalHash) {
       const chk = await checkPurchase(client, buy).catch(() => null);
@@ -398,15 +394,16 @@ async function handler(req, res) {
     const answer = typeof a === "string" ? a : a?.summary || a?.answer || JSON.stringify(a);
     res.status(200).json({
       answer,
-      specialist: spec.label,
-      source: spec.source,
+      specialist: spec ? spec.label : buy.minerName || "ranked specialist",
+      source: spec ? spec.source : buy.minerName ? `${buy.minerName}${buy.intent ? ` (ranked #1 for ${buy.intent})` : ""}` : "top-ranked specialist",
+      route: spec ? "specialist" : "ranked",
       costUsd: buy.costUsd ?? 0.01,
       receiptHash: buy.receipt?.receipt_hash ?? "",
       signalHash: buy.signalHash ?? "",
       verified
     });
   } catch (e) {
-    res.status(200).json({ error: "The specialist call did not complete. The examples below are real verified runs you can check now." });
+    res.status(200).json({ error: "The call did not complete. The examples below are real verified runs you can check now." });
   }
 }
 export {
