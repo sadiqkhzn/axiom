@@ -70,6 +70,25 @@ Outcome: DELIVERED_AND_VERIFIED
 An unsuitable purchase is prevented, an appropriate one is completed under an authorised payment, and the
 deliverable is independently assessed — each step backed by a Telegraph receipt.
 
+## Autonomous paid commercial work (#11)
+
+`src/commercial.ts` runs the agent as a paid service: it accepts due-diligence jobs at a fixed price, buys the
+intelligence to complete each under a TAP authorisation, verifies the work, delivers the report, and books a P&L.
+
+```bash
+node src/commercial.ts --price 0.50
+```
+
+```
+Autonomous paid commercial work — counterparty due-diligence service
+  • Siemens AG: decision REVIEW, delivered COMPLETE   — revenue $0.50 − intelligence $0.02 = profit $0.48
+  • Rosoboronexport: decision STOP, delivered INCORRECT — revenue $0.50 − intelligence $0.02 = profit $0.48
+P&L over 2 jobs: revenue $1.00 · cost $0.04 · profit $0.96 (96.0% margin) — profitable
+```
+
+The economics are explicit: what the customer pays, what the intelligence costs, and whether the service runs at
+a profit — each job authorised under TAP with its own idempotency key.
+
 ## Upgrading to the real Visa rail
 
 Run `visa connect` (needs a Visa account; the owner approves in the browser). `src/visa.ts` then automatically uses
