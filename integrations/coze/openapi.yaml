@@ -1,0 +1,101 @@
+openapi: 3.0.3
+info:
+  title: Axiom — Verified Telegraph Intelligence
+  description: >
+    ByteDance use case #34 — a reusable Telegraph integration for Coze agents. Import this OpenAPI spec as a Coze
+    plugin and any Coze agent can buy independently ranked specialist intelligence through Telegraph: a verified
+    answer to a plain-language question, a counterparty clearance before a payment, and a Hunyuan-powered case
+    investigation — each a real paid call on testnet with a node-verified receipt and signal hash the buyer can
+    re-check. One plugin, every intent. No key or account needed to call the public endpoints.
+  version: 1.0.0
+servers:
+  - url: https://axiom-telegraph.vercel.app
+paths:
+  /api/ask:
+    post:
+      operationId: askTelegraph
+      summary: Ask any question in plain language and get a verified, cited answer with an on-chain receipt.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [task]
+              properties:
+                task:
+                  type: string
+                  description: The plain-language question, e.g. "Is binance.com safe right now?"
+      responses:
+        '200':
+          description: A verified answer with the provider that produced it, the price paid, and a receipt.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  text: { type: string, description: Human-readable answer. }
+                  answer: { type: object, description: Structured answer from the ranked specialist. }
+                  receiptHash: { type: string, nullable: true }
+                  signalHash: { type: string, nullable: true }
+                  costUsd: { type: number, nullable: true }
+  /api/agent:
+    post:
+      operationId: clearCounterparty
+      summary: Clear a counterparty before a payment (identity + sanctions + website), returning GO / REVIEW / STOP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [counterparty]
+              properties:
+                mode: { type: string, enum: [clear, verify], default: clear }
+                counterparty: { type: string, description: Legal name of the counterparty to clear. }
+                website: { type: string, nullable: true, description: A domain to screen for safety. }
+                orderUsd: { type: number, nullable: true, description: The payment amount under consideration. }
+      responses:
+        '200':
+          description: A decision with an auditable money trail and one receipt per check.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  decision: { type: string, enum: [GO, REVIEW, STOP] }
+                  text: { type: string }
+                  rationale: { type: array, items: { type: string } }
+  /api/investigate:
+    post:
+      operationId: investigateCase
+      summary: Investigate a customer complaint, insurance claim, or security alert on verified Telegraph evidence.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject]
+              properties:
+                kind:
+                  type: string
+                  enum: [complaint, claim, incident]
+                  default: complaint
+                  description: complaint (#30), claim (#31) or incident (#33).
+                subject: { type: string, description: The counterparty / claimant / reported entity. }
+                description: { type: string, description: What the case says. }
+                website: { type: string, nullable: true }
+                amountUsd: { type: number, nullable: true, description: Disputed / claimed / exposed amount. }
+      responses:
+        '200':
+          description: A verdict on the verified evidence, clamped so it can never clear a blocked counterparty.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  verdict: { type: string, description: RESOLVE/REVIEW/REJECT, APPROVE/INVESTIGATE/DENY, or DISMISS/INVESTIGATE/CONTAIN. }
+                  floor: { type: string, enum: [GO, REVIEW, STOP] }
+                  reasoner: { type: string, enum: [tencent-hunyuan, deterministic-fallback] }
+                  text: { type: string }
