@@ -23,6 +23,8 @@ import { assessTreasury, renderTreasury, type Position } from './treasury.ts';
 import { planSettlement, renderSettlement } from './crosschain.ts';
 import { assessAll, renderAssurance } from './rpc_assurance.ts';
 import { screenMultilingual, renderMultilingual } from './multilingual.ts';
+import { assessOperation, renderAgri } from './agri.ts';
+import { assessMining, renderMining } from './mining.ts';
 
 const text = (s: string) => ({ content: [{ type: 'text' as const, text: s }] });
 
@@ -172,6 +174,43 @@ server.registerTool(
   async ({ name }) => {
     const r = await screenMultilingual(name);
     return text(renderMultilingual(r));
+  },
+);
+
+server.registerTool(
+  'telegraph_agri_operation',
+  {
+    title: 'Resource & agriculture operation check',
+    description: 'Go/no-go for a weather-sensitive field or resource operation: buys a location weather forecast through Telegraph and (optionally) clears a supplier, returning PROCEED / RESCHEDULE / HOLD. A frost or forecast-breach risk reschedules; a blocked supplier holds.',
+    inputSchema: {
+      operation: z.string().describe('what is being done, e.g. "spray the orchard"'),
+      location: z.string().describe('city or place, e.g. "Calgary"'),
+      frostThresholdC: z.number().optional().describe('reschedule if the forecast low is at or below this (default 0)'),
+      supplier: z.string().optional().describe('optional supplier/counterparty to clear'),
+    },
+  },
+  async ({ operation, location, frostThresholdC, supplier }) => {
+    const r = await assessOperation({ operation, location, frostThresholdC, supplier: supplier ?? null });
+    return text(renderAgri(r));
+  },
+);
+
+server.registerTool(
+  'telegraph_mining_viability',
+  {
+    title: 'Mining & power operation viability',
+    description: 'Viability for a crypto-mining or power operation: buys the live asset price through Telegraph, values the declared daily output against its running cost, and (optionally) clears the counterparty, returning VIABLE / MARGINAL / HALT. A blocked counterparty or a loss halts it.',
+    inputSchema: {
+      operation: z.string().describe('the operation, e.g. "BTC farm, west Texas"'),
+      asset: z.string().describe('the mined asset ticker, e.g. "BTC"'),
+      dailyOutput: z.number().describe('coins produced per day'),
+      dailyCostUsd: z.number().optional().describe('daily power/running cost in USD'),
+      counterparty: z.string().optional().describe('optional operator/counterparty to clear'),
+    },
+  },
+  async ({ operation, asset, dailyOutput, dailyCostUsd, counterparty }) => {
+    const r = await assessMining({ operation, asset, dailyOutput, dailyCostUsd, counterparty: counterparty ?? null });
+    return text(renderMining(r));
   },
 );
 
