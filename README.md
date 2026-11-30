@@ -86,11 +86,13 @@ Three commercial agents compose Axiom's verified answers into decisions with a m
 - **Independent output verification** ([docs/VERIFY.md](docs/VERIFY.md)) — grades another agent's work:
   independently checks its claims against Telegraph and returns COMPLETE / INCORRECT / INCOMPLETE. `node src/verify.ts`
 
-And a **native MCP integration** ([docs/MCP.md](docs/MCP.md)) exposes all of this — ask, clearance, verification
-and a continuous watch — as Model Context Protocol tools, so any MCP agent (OpenClaw, Hermes, Claude Desktop,
-Cursor) gets Telegraph intelligence natively, with a receipt on every call. `node src/mcp.ts` There is a drop-in
-**OpenClaw / Hermes skill** at [skills/telegraph-axiom/SKILL.md](skills/telegraph-axiom/SKILL.md) that packages
-the four tools for continuous autonomous intelligence under hard spend caps.
+And a **native MCP integration** ([docs/MCP.md](docs/MCP.md)) exposes all of this as nine Model Context Protocol
+tools — ask, clearance, verification, continuous watch, case investigation, treasury assurance, cross-chain
+settlement, blockchain infrastructure assurance and multilingual screening — so any MCP agent (OpenClaw, Hermes,
+Claude Desktop, Cursor, NVIDIA NeMo) gets Telegraph intelligence natively, with a receipt on every call.
+`node src/mcp.ts` There is a drop-in **OpenClaw / Hermes skill** at
+[skills/telegraph-axiom/SKILL.md](skills/telegraph-axiom/SKILL.md) that packages the core tools for continuous
+autonomous intelligence under hard spend caps.
 
 It can also purchase intelligence under a **Visa-authorised budget** ([docs/VISA.md](docs/VISA.md)): every buy is
 attested with the Trusted Agent Protocol (RFC 9421 message signatures, or Visa's own `@visa/cli` when connected)
@@ -136,6 +138,34 @@ And a **Solana pre-signature spend-guard** ([docs/SOLGUARD.md](docs/SOLGUARD.md)
 for risky Token-2022 extensions (permanent delegate, transfer hook, transfer fee, non-transferable) and clears a
 named payee on Telegraph, returning RELEASE / REVIEW / REJECT and failing closed before anything is signed.
 `node src/solguard.ts --selftest`
+
+More decisions on the same clearance core, each a live endpoint and a Model Context Protocol tool:
+
+- **Hunyuan case investigation** (`src/investigate.ts`, `POST /api/investigate`) — resolves a customer complaint,
+  insurance claim or security alert on verified evidence; Hunyuan decides, clamped so it can never clear a case the
+  evidence blocks. `node src/investigate.ts complaint "Siemens AG" "double charged on invoice 4471"`
+- **Stablecoin treasury assurance** (`src/treasury.ts`, `POST /api/treasury`) — screens each position's issuer and
+  every custody address (OFAC digital-currency list) → HOLD / REVIEW / EXIT with at-risk exposure.
+- **Cross-chain settlement** (`src/crosschain.ts`, `POST /api/crosschain`) — clears the payee and ranks the rails
+  (Base / Monad / Ethereum Sepolia / Solana) → SETTLE / HOLD / REVIEW.
+- **Merchant & product intelligence** (`src/merchant.ts`, `POST /api/merchant`) — clears the merchant (hard gate),
+  then generates a market-ready listing with per-market access rules via ByteDance ModelArk.
+- **Blockchain infrastructure assurance** (`src/rpc_assurance.ts`, `POST /api/rpc`) — probes multiple public RPCs
+  per chain for chain identity, block freshness and hash consistency → OK / DEGRADED / INCONSISTENT / FAIL. No wallet.
+
+Two correctness properties the clearance depends on:
+
+- **Multilingual screening** (`src/multilingual.ts`, `POST /api/multilingual`) — a Latin-only sanctions screen
+  false-clears a sanctioned entity typed in its own script. Axiom romanizes (Cyrillic, Arabic, Greek, Hebrew) and
+  resolves CJK via a curated entity map, then screens every form and keeps the most restrictive — so
+  `Рособоронэкспорт` and `杭州海康威视` are caught, not cleared. This is wired into the core clearance, so **every**
+  agent above is language-safe, not just the dedicated endpoint.
+- **Sanctions-screen reliability control** (`src/screen_control.ts`) — every continuous watch cycle self-verifies
+  the screen against a known OFAC SDN *and* a known-clean company; if either fails, the run is marked unreliable and
+  no CLEAR is trusted.
+
+Live run records with real Monad settlement txs, a re-checkable node signal and an on-chain EAS attestation are in
+[RESULTS.md](RESULTS.md). Offline unit tests: `npm test` (multilingual + OFAC address screening).
 
 ## Use it from your own code
 
