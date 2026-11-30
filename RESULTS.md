@@ -1,0 +1,71 @@
+# Axiom — live run records
+
+Real paid runs on testnet, each answer carrying a node-verified receipt and signal hash anyone can re-check at
+`GET https://devnode.telegraphprotocol.com/engine/v1/signal/<hash>` — no wallet, no trust in us. Recorded
+2026-11-30 (UTC).
+
+---
+
+## 1. Recurring intelligence business (Monad #15 · Virtuals #56)
+
+`src/business.ts` runs recurring customer jobs: for each it settles the customer payment in Circle USDC on **Monad
+testnet** (`eip155:10143`, x402/EIP-3009), buys the answer from a Telegraph specialist, keeps the margin, and books
+the job in a ledger. Real intelligence consumption and real on-chain settlement on every job.
+
+**Ledger (one batch):** 3/3 jobs settled · revenue $0.06 · cost $0.03 · **operating margin $0.03 (50.0%)**.
+
+**A settled job (on-chain evidence):**
+
+| Field | Value |
+|-------|-------|
+| Job | "Is Rosoboronexport on the OFAC sanctions list?" |
+| Answer | Listed — matches "JSC ROSOBORONEXPORT" on the EU consolidated list and the US OFAC list |
+| Monad settlement tx | `0x0a2360daa2d4b33a8f112d0db61a46b435cb3135a1b259a247c0575b7632502a` (Monad testnet `eip155:10143`) |
+| Telegraph receipt | `0xfc1bc89abab90501a0c217e87951365ed8b0621ab7fc1a38f4e32ec8b5e3a845` |
+| Independently verified | ✅ true |
+| Economics | revenue $0.02 − cost $0.01 = margin $0.01 |
+
+> Settlement is best-effort and per-job; a transient settlement failure on one job is retried, never faked — the
+> ledger only books jobs that actually settled.
+
+**Verify it yourself, right now** — a paid answer from the same sanctions specialist (miner `731002`), whose
+**signal resolves live on the public node**:
+
+```
+GET https://devnode.telegraphprotocol.com/engine/v1/signal/0x49bbbd9ee53a402eb15a1fc1078a7a57487ceeaccde5634b3ace6fe3e1ae32a6
+→ 200 OK   (receipt 0x8136c7d34bb16a99806e1960cb05ba457ad41f93b36765f789c41095fff57a5b, verified)
+```
+
+Reproduce: `node src/business.ts` (or pass your own tasks: `node src/business.ts "task one" "task two"`).
+
+---
+
+## 2. Continuous enterprise intelligence (Tencent #02 · Autonomous watch #20/#21)
+
+`src/monitor.ts` runs a standing watch over a set of counterparties. Each cycle re-screens every name through the
+clearance engine (identity + sanctions + website, real paid calls with receipts), compares to the last cycle, and
+**raises an alert only when something material changes** — state is persisted between cycles.
+
+**Cycle 1 (baseline)** — 3 counterparties, 8 node-verified receipts:
+- Siemens AG → `GO` · 3 receipts
+- Hangzhou Hikvision Digital Technology → `REVIEW` · 2 receipts (possible OFAC name match, not certain)
+- Rosoboronexport → `STOP` · 2 receipts (listed, EU + US OFAC)
+- **Alerts: 2** — both counterparties enter the watch carrying risk.
+
+**Cycle 2 (same inputs)** — identical screen:
+- **No material change this cycle — nothing to escalate.**
+
+That is the whole point: the watch pays for intelligence every cycle but only interrupts a human when the risk
+picture actually changes. Reproduce: `node src/monitor.ts` (run it repeatedly to watch over time).
+
+---
+
+## How to verify any receipt
+
+Every paid answer resolves on the public node with no wallet — use the **signal hash**:
+
+```
+GET https://devnode.telegraphprotocol.com/engine/v1/signal/<signal-hash>
+```
+
+Testnet only (Monad testnet, Ethereum/Base Sepolia, test USDC). No real money moves.
