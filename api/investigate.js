@@ -595,6 +595,219 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   console.log(JSON.stringify(s, null, 2));
 }
 
+// src/multilingual.ts
+var CYRILLIC = {
+  \u0430: "a",
+  \u0431: "b",
+  \u0432: "v",
+  \u0433: "g",
+  \u0434: "d",
+  \u0435: "e",
+  \u0451: "e",
+  \u0436: "zh",
+  \u0437: "z",
+  \u0438: "i",
+  \u0439: "y",
+  \u043A: "k",
+  \u043B: "l",
+  \u043C: "m",
+  \u043D: "n",
+  \u043E: "o",
+  \u043F: "p",
+  \u0440: "r",
+  \u0441: "s",
+  \u0442: "t",
+  \u0443: "u",
+  \u0444: "f",
+  \u0445: "kh",
+  \u0446: "ts",
+  \u0447: "ch",
+  \u0448: "sh",
+  \u0449: "shch",
+  \u044A: "",
+  \u044B: "y",
+  \u044C: "",
+  \u044D: "e",
+  \u044E: "yu",
+  \u044F: "ya"
+};
+var ARABIC = {
+  \u0627: "a",
+  \u0628: "b",
+  \u062A: "t",
+  \u062B: "th",
+  \u062C: "j",
+  \u062D: "h",
+  \u062E: "kh",
+  \u062F: "d",
+  \u0630: "dh",
+  \u0631: "r",
+  \u0632: "z",
+  \u0633: "s",
+  \u0634: "sh",
+  \u0635: "s",
+  \u0636: "d",
+  \u0637: "t",
+  \u0638: "z",
+  \u0639: "a",
+  \u063A: "gh",
+  \u0641: "f",
+  \u0642: "q",
+  \u0643: "k",
+  \u0644: "l",
+  \u0645: "m",
+  \u0646: "n",
+  \u0647: "h",
+  \u0648: "w",
+  \u064A: "y",
+  \u0621: "",
+  \u0629: "a",
+  \u0649: "a",
+  "\u0622": "a",
+  \u0623: "a",
+  \u0625: "i",
+  \u0624: "w",
+  \u0626: "y"
+};
+var GREEK = {
+  \u03B1: "a",
+  \u03B2: "v",
+  \u03B3: "g",
+  \u03B4: "d",
+  \u03B5: "e",
+  \u03B6: "z",
+  \u03B7: "i",
+  \u03B8: "th",
+  \u03B9: "i",
+  \u03BA: "k",
+  \u03BB: "l",
+  \u03BC: "m",
+  \u03BD: "n",
+  \u03BE: "x",
+  \u03BF: "o",
+  \u03C0: "p",
+  \u03C1: "r",
+  \u03C3: "s",
+  \u03C2: "s",
+  \u03C4: "t",
+  \u03C5: "y",
+  \u03C6: "f",
+  \u03C7: "ch",
+  \u03C8: "ps",
+  \u03C9: "o"
+};
+var HEBREW = {
+  \u05D0: "a",
+  \u05D1: "b",
+  \u05D2: "g",
+  \u05D3: "d",
+  \u05D4: "h",
+  \u05D5: "v",
+  \u05D6: "z",
+  \u05D7: "ch",
+  \u05D8: "t",
+  \u05D9: "y",
+  \u05DB: "k",
+  \u05DA: "k",
+  \u05DC: "l",
+  \u05DE: "m",
+  \u05DD: "m",
+  \u05E0: "n",
+  \u05DF: "n",
+  \u05E1: "s",
+  \u05E2: "a",
+  \u05E4: "p",
+  \u05E3: "f",
+  \u05E6: "ts",
+  \u05E5: "ts",
+  \u05E7: "k",
+  \u05E8: "r",
+  \u05E9: "sh",
+  \u05EA: "t"
+};
+var ENTITY_MAP = {
+  \u676D\u5DDE\u6D77\u5EB7\u5A01\u89C6: "Hangzhou Hikvision",
+  \u676D\u5DDE\u6D77\u5EB7\u5A01\u89C6\u6570\u5B57\u6280\u672F: "Hangzhou Hikvision Digital Technology",
+  \u6D77\u5EB7\u5A01\u89C6: "Hikvision",
+  \u534E\u4E3A: "Huawei",
+  \u534E\u4E3A\u6280\u672F: "Huawei Technologies",
+  \u4E2D\u5174: "ZTE",
+  \u4E2D\u82AF\u56FD\u9645: "SMIC",
+  // Russian majors in Cyrillic (romanization is close, but the map pins the exact listed spelling):
+  \u043B\u0443\u043A\u043E\u0439\u043B: "Lukoil",
+  \u0440\u043E\u0441\u043D\u0435\u0444\u0442\u044C: "Rosneft",
+  \u0441\u043E\u0432\u043A\u043E\u043C\u0444\u043B\u043E\u0442: "Sovcomflot",
+  \u0433\u0430\u0437\u043F\u0440\u043E\u043C: "Gazprom",
+  \u0441\u0431\u0435\u0440\u0431\u0430\u043D\u043A: "Sberbank",
+  \u0440\u043E\u0441\u043E\u0431\u043E\u0440\u043E\u043D\u044D\u043A\u0441\u043F\u043E\u0440\u0442: "Rosoboronexport",
+  \u0433\u0430\u0440\u0430\u043D\u0442\u0435\u043A\u0441: "Garantex",
+  \u0432\u044D\u0431: "VEB"
+};
+function detectScript(s) {
+  if (/[Ѐ-ӿ]/.test(s)) return "cyrillic";
+  if (/[؀-ۿ]/.test(s)) return "arabic";
+  if (/[Ͱ-Ͽ]/.test(s)) return "greek";
+  if (/[֐-׿]/.test(s)) return "hebrew";
+  if (/[一-鿿぀-ヿ가-힯]/.test(s)) return "cjk";
+  if (/[^\u0000-ɏ]/.test(s)) return "other";
+  return "latin";
+}
+function translateEntity(name) {
+  const key = name.toLowerCase().replace(/[\s.,'"-]+/g, "");
+  let best = null;
+  for (const [native, english] of Object.entries(ENTITY_MAP)) {
+    const nk = native.toLowerCase().replace(/[\s.,'"-]+/g, "");
+    if ((key === nk || key.includes(nk)) && (!best || nk.length > best.len)) best = { english, len: nk.length };
+  }
+  return best?.english ?? null;
+}
+function romanize(name) {
+  const script = detectScript(name);
+  const table = script === "cyrillic" ? CYRILLIC : script === "arabic" ? ARABIC : script === "greek" ? GREEK : script === "hebrew" ? HEBREW : null;
+  if (!table) return null;
+  const out = [...name.toLowerCase()].map((ch) => ch in table ? table[ch] : /[a-z0-9\s'.,&-]/i.test(ch) ? ch : " ").join("");
+  const cleaned = out.replace(/\s+/g, " ").trim();
+  return cleaned && cleaned !== name.toLowerCase() ? cleaned : null;
+}
+function bestScreeningName(name) {
+  const translated = translateEntity(name);
+  if (translated) return translated;
+  const r = romanize(name);
+  if (!r) return name;
+  return /ks/.test(r) ? r.replace(/ks/g, "x") : r;
+}
+var RANK = { GO: 0, REVIEW: 1, STOP: 2 };
+async function screenMultilingual(name) {
+  const script = detectScript(name);
+  const romanized = romanize(name);
+  const agent = new ClearanceAgent({ settle: false });
+  const variant = romanized && /ks/.test(romanized) ? romanized.replace(/ks/g, "x") : null;
+  const translated = translateEntity(name);
+  const forms = [.../* @__PURE__ */ new Set([name, ...romanized ? [romanized] : [], ...variant ? [variant] : [], ...translated ? [translated] : []])];
+  const results = await Promise.all(forms.map(async (form) => ({ form, pack: await agent.clear({ counterparty: form }) })));
+  let best = results[0];
+  for (const r of results) if (RANK[r.pack.decision] > RANK[best.pack.decision]) best = r;
+  const caughtVia = best.pack.decision === "GO" ? null : best.form === name ? "original" : best.form === translated ? "translated" : "romanized";
+  const note = translated ? `Resolved "${name}" \u2192 "${translated}" (known entity) and screened every form; kept the more restrictive result.` : romanized ? `Romanized "${name}" \u2192 "${romanized}" and screened every form; kept the more restrictive result.` : script === "cjk" ? "CJK name with no entity-map match: character transliteration does not yield an entity\u2019s English name; screened as-is \u2014 resolve via the registered Latin name / LEI for full coverage." : "Latin input; screened directly.";
+  return { input: name, script, romanized, decision: best.pack.decision, caughtVia, packs: results.map((r) => ({ form: r.form, decision: r.pack.decision })), note };
+}
+function renderMultilingual(m) {
+  const mark = m.decision === "GO" ? "CLEAR \u2705" : m.decision === "STOP" ? "BLOCK \u26D4" : "REVIEW \u26A0\uFE0F";
+  const L = [`Multilingual screen \u2014 "${m.input}" [${m.script}]`, `  ${mark}${m.caughtVia ? ` (caught via ${m.caughtVia} form)` : ""}`];
+  if (m.romanized) L.push(`  romanized: "${m.romanized}"`);
+  L.push(`  forms screened: ${m.packs.map((p) => `${p.form}=${p.decision}`).join(" \xB7 ")}`);
+  L.push(`  ${m.note}`);
+  return L.join("\n");
+}
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const arg = process.argv.slice(2).join(" ").trim();
+  const names = arg ? [arg] : ["\u0420\u043E\u0441\u043E\u0431\u043E\u0440\u043E\u043D\u044D\u043A\u0441\u043F\u043E\u0440\u0442", "\u0413\u0430\u0440\u0430\u043D\u0442\u0435\u043A\u0441", "\u041B\u0443\u043A\u043E\u0439\u043B", "\u676D\u5DDE\u6D77\u5EB7\u5A01\u89C6\u6570\u5B57\u6280\u672F", "\u534E\u4E3A\u6280\u672F", "Siemens AG"];
+  for (const n of names) {
+    console.log("\n" + "=".repeat(60));
+    console.log(renderMultilingual(await screenMultilingual(n)));
+  }
+}
+
 // src/agent.ts
 var IDENTITY = { key: "identity", label: "Legal identity", minerId: "731005", endpoint: "/enrich", param: "name" };
 var SANCTIONS = { key: "sanctions", label: "Sanctions screen", minerId: "731002", endpoint: "/screen", param: "name" };
@@ -714,8 +927,10 @@ var ClearanceAgent = class {
   }
   async clear(input) {
     const steps = [];
+    const screenName = bestScreeningName(input.counterparty);
+    const normalised = screenName !== input.counterparty;
     steps.push(await this.buy(IDENTITY, input.counterparty));
-    steps.push(await this.buy(SANCTIONS, input.counterparty));
+    steps.push(await this.buy(SANCTIONS, normalised ? screenName : input.counterparty));
     if (input.website) {
       const site = /^https?:\/\//i.test(input.website) ? input.website : `https://${input.website.replace(/^\/+/, "")}`;
       steps.push(await this.buy(URLSAFE, site));
@@ -727,6 +942,7 @@ var ClearanceAgent = class {
       if (s.flag === "stop") decision = "STOP";
       else if (s.flag === "review" && decision !== "STOP") decision = "REVIEW";
     }
+    if (normalised) rationale.push(`Name screened as "${screenName}" (normalised from ${detectScript(input.counterparty)} script "${input.counterparty}").`);
     if (decision === "GO") rationale.push("All checks cleared with verified receipts \u2014 safe to release payment.");
     else if (decision === "STOP") rationale.push("A blocking check failed \u2014 do not release payment.");
     else rationale.push("At least one check needs human review before releasing payment.");

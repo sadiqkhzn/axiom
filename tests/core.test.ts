@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { detectScript, romanize } from '../src/multilingual.ts';
+import { detectScript, romanize, translateEntity, bestScreeningName } from '../src/multilingual.ts';
 import { screenAddress, looksLikeAddress, OFAC_ADDRESS_COUNTS } from '../src/ofac_addresses.ts';
 
 test('detectScript identifies scripts', () => {
@@ -24,6 +24,26 @@ test('romanize transliterates Cyrillic toward the listed spelling', () => {
 test('romanize returns null for Latin (nothing to do) and CJK (no faithful name transliteration)', () => {
   assert.equal(romanize('Siemens AG'), null);
   assert.equal(romanize('杭州海康威视'), null);
+});
+
+test('detectScript identifies Greek, Hebrew, Arabic', () => {
+  assert.equal(detectScript('Ελληνικά'), 'greek');
+  assert.equal(detectScript('מזרחי'), 'hebrew');
+  assert.equal(detectScript('روسوبورون'), 'arabic');
+});
+
+test('translateEntity resolves CJK + Cyrillic names to listed English form', () => {
+  assert.equal(translateEntity('杭州海康威视数字技术'), 'Hangzhou Hikvision Digital Technology');
+  assert.equal(translateEntity('华为技术'), 'Huawei Technologies');
+  assert.equal(translateEntity('Лукойл'), 'Lukoil');
+  assert.equal(translateEntity('Siemens AG'), null); // not a mapped high-risk entity
+});
+
+test('bestScreeningName returns the listed-form Latin candidate', () => {
+  assert.equal(bestScreeningName('杭州海康威视'), 'Hangzhou Hikvision'); // via entity map (exact)
+  assert.equal(bestScreeningName('Гарантекс'), 'Garantex'); // entity map pins listed spelling
+  assert.equal(bestScreeningName('Рособоронэкспорт'), 'Rosoboronexport'); // map pins exact
+  assert.equal(bestScreeningName('Siemens AG'), 'Siemens AG'); // Latin unchanged
 });
 
 test('screenAddress flags a currently OFAC-SDN-listed EVM address', () => {

@@ -24,6 +24,7 @@ import {
 } from './telegraph.ts';
 import { payingFetchFromKey } from './wallet.ts';
 import { settleSpend, type SolanaSettlement } from './settle.ts';
+import { bestScreeningName, detectScript } from './multilingual.ts';
 
 // The specialists this agent composes, in the order it consults them. endpoint + param are each miner's
 // canonical intent_mapping values, so a direct-by-id buy matches what the miner serves.
@@ -184,9 +185,13 @@ export class ClearanceAgent {
 
   async clear(input: ClearanceInput): Promise<EvidencePack> {
     const steps: IntelligenceStep[] = [];
+    // Make the sanctions screen language-safe: a name in a non-Latin script is normalised to its listed Latin form
+    // (romanized / translated) so a sanctioned entity typed in Cyrillic/Arabic/CJK is caught, not falsely cleared.
+    const screenName = bestScreeningName(input.counterparty);
+    const normalised = screenName !== input.counterparty;
     // Identity and sanctions are always consulted; website safety only when a domain is given.
     steps.push(await this.buy(IDENTITY, input.counterparty));
-    steps.push(await this.buy(SANCTIONS, input.counterparty));
+    steps.push(await this.buy(SANCTIONS, normalised ? screenName : input.counterparty));
     if (input.website) {
       // The url-scan miner expects an absolute http(s) URL; normalise a bare domain.
       const site = /^https?:\/\//i.test(input.website) ? input.website : `https://${input.website.replace(/^\/+/, '')}`;
@@ -200,6 +205,7 @@ export class ClearanceAgent {
       if (s.flag === 'stop') decision = 'STOP';
       else if (s.flag === 'review' && decision !== 'STOP') decision = 'REVIEW';
     }
+    if (normalised) rationale.push(`Name screened as "${screenName}" (normalised from ${detectScript(input.counterparty)} script "${input.counterparty}").`);
     if (decision === 'GO') rationale.push('All checks cleared with verified receipts — safe to release payment.');
     else if (decision === 'STOP') rationale.push('A blocking check failed — do not release payment.');
     else rationale.push('At least one check needs human review before releasing payment.');

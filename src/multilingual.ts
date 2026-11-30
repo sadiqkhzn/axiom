@@ -63,11 +63,13 @@ export function detectScript(s: string): Script {
 // Resolve a native-script name to its canonical listed English name via the curated map (exact or contained match).
 export function translateEntity(name: string): string | null {
   const key = name.toLowerCase().replace(/[\s.,'"-]+/g, '');
+  let best: { english: string; len: number } | null = null;
   for (const [native, english] of Object.entries(ENTITY_MAP)) {
     const nk = native.toLowerCase().replace(/[\s.,'"-]+/g, '');
-    if (key === nk || key.includes(nk) || nk.includes(key)) return english;
+    // Match when the input IS or CONTAINS a known entity name; prefer the longest (most specific) such key.
+    if ((key === nk || key.includes(nk)) && (!best || nk.length > best.len)) best = { english, len: nk.length };
   }
-  return null;
+  return best?.english ?? null;
 }
 
 // Romanize a non-Latin name to a Latin candidate. Returns null when the script is Latin (nothing to do) or CJK
