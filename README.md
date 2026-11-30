@@ -123,6 +123,11 @@ Between them these cover, on one codebase and one integration: enterprise decisi
 enterprise intelligence, and independent agent/commerce verification — each demonstrated with real paid calls
 and node-verified receipts.
 
+Any decision can also be **anchored on EAS** ([docs/ATTEST.md](docs/ATTEST.md)): `node src/agent.ts "Siemens AG"
+--order 250000 --anchor` pins the counterparty, the verdict and the receipt hashes to the Ethereum Attestation
+Service on Sepolia, publicly re-readable at `sepolia.easscan.org/attestation/view/<uid>` — so the decision, not
+just the purchase, is verifiable on-chain by anyone.
+
 ## Settlement
 
 Calls are paid per request over the x402 protocol. Today that runs in test USDC on Ethereum Sepolia, enforced by a

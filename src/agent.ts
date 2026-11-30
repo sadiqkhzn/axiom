@@ -260,11 +260,21 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (wi >= 0) { website = args[wi + 1] ?? null; args.splice(wi, 2); }
   const ni = args.indexOf('--no-settle');
   if (ni >= 0) { settle = false; args.splice(ni, 1); }
+  const ai = args.indexOf('--anchor');
+  let anchor = false;
+  if (ai >= 0) { anchor = true; args.splice(ai, 1); }
   const counterparty = args.join(' ').trim();
-  if (!counterparty) { console.error('usage: node src/agent.ts "<counterparty>" [--order <usd>] [--website <domain>] [--no-settle]'); process.exit(1); }
+  if (!counterparty) { console.error('usage: node src/agent.ts "<counterparty>" [--order <usd>] [--website <domain>] [--no-settle] [--anchor]'); process.exit(1); }
   const agent = new ClearanceAgent({ settle });
   const pack = await agent.clear({ counterparty, order, website });
   console.log(renderReport(pack));
+  // --anchor pins the decision to EAS (Sepolia) so anyone can re-read the verdict on easscan.
+  if (anchor) {
+    const { anchorDecision } = await import('./attest.ts');
+    const receipts = pack.steps.map((s) => s.receiptHash).filter((h): h is string => Boolean(h));
+    const a = await anchorDecision({ subject: counterparty, decision: pack.decision, receipts });
+    console.log(`\nEAS attestation: ${a.url}`);
+  }
   console.log('\n--- evidence (json) ---');
   console.log(JSON.stringify(pack, null, 2));
 }
