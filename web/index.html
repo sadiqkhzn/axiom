@@ -180,6 +180,21 @@ footer{position:relative;pointer-events:auto;background:var(--bg);box-shadow:0 -
 footer nav{display:flex;flex-wrap:wrap;gap:20px}
 footer a{color:var(--ink);text-decoration:none} footer a:hover{color:var(--a)}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.spin,.spin-r,.cur{animation:none}}
+
+/* ---------- decisions + ecosystems ---------- */
+.decide{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media (max-width:760px){.decide{grid-template-columns:minmax(0,1fr)}}
+.dcard{border:1px solid var(--line);border-radius:22px;padding:22px 24px;display:grid;gap:11px;background:color-mix(in srgb,var(--ink) 2.5%,transparent);min-width:0;align-content:start}
+.dcard h3{font-size:20px;letter-spacing:-.02em}
+.dcard p{margin:0;color:var(--dim);font-size:14.5px;line-height:1.55}
+.vd{display:inline-flex;align-items:center;gap:7px;font:600 12px var(--f-mono);letter-spacing:.08em;padding:4px 10px;border-radius:9px;width:fit-content}
+.vd.go{color:var(--a);border:1px solid color-mix(in srgb,var(--a) 45%,transparent);background:color-mix(in srgb,var(--a) 8%,transparent)}
+.vd.stop{color:var(--rust);border:1px solid color-mix(in srgb,var(--rust) 45%,transparent);background:color-mix(in srgb,var(--rust) 8%,transparent)}
+.vd.rev{color:var(--gold);border:1px solid color-mix(in srgb,var(--gold) 55%,transparent);background:color-mix(in srgb,var(--gold) 12%,transparent)}
+.ecos{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:12px}
+.eco{display:grid;gap:3px;padding:15px 16px;border:1px solid var(--line);border-radius:16px;background:var(--chip);min-width:0}
+.eco .en{font-family:var(--f-disp);font-weight:600;font-size:15.5px;letter-spacing:-.01em}
+.eco .ed{font:500 11px var(--f-mono);letter-spacing:.05em;color:var(--dim);overflow-wrap:anywhere}
 </style>
 
 <div class="world" id="world" aria-hidden="true">
@@ -200,6 +215,7 @@ footer a{color:var(--ink);text-decoration:none} footer a:hover{color:var(--a)}
     </a>
     <nav class="links" aria-label="Main">
       <a class="t" href="#examples">Examples</a>
+      <a class="t" href="#agents">Agents</a>
       <a class="t" href="#how">How it works</a>
       <button class="iconbtn" id="mode" type="button" aria-label="Switch to dark mode">
         <svg id="modeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
@@ -298,6 +314,34 @@ footer a{color:var(--ink);text-decoration:none} footer a:hover{color:var(--a)}
 <span class="c">→ 200</span>
 { <span class="s">"answer"</span>: "…LEI 529900C4YHWJ2XJ8A350…", <span class="s">"specialist"</span>: "…", <span class="s">"source"</span>: "Global LEI Index",
   <span class="s">"costUsd"</span>: 0.01, <span class="s">"receiptHash"</span>: "0x10d7b7b3…", <span class="s">"signalHash"</span>: "0xc004e0c5…", <span class="s">"verified"</span>: true }</pre>
+</section>
+
+<section class="sec in" id="agents">
+  <div class="sec-head feather">
+    <div class="eb">Agents built on Axiom · one integration, every ecosystem</div>
+    <h2>It doesn't just answer. <em>It decides, with a receipt.</em></h2>
+    <p>Verified answers compose into decisions that carry a money trail — and the same one integration reaches a dozen commercial ecosystems, each demonstrated with real paid calls on testnet.</p>
+  </div>
+  <div class="decide feather">
+    <div class="dcard"><span class="tag">Counterparty clearance</span><h3>Pay Rosoboronexport $250k?</h3><span class="vd stop">STOP — hold payment</span><p>Legal identity, sanctions and site safety bought and composed. A blocking match holds the payment before capital leaves.</p></div>
+    <div class="dcard"><span class="tag">Trade assurance</span><h3>Release the supplier escrow?</h3><span class="vd go">RELEASE</span><p>Supplier cleared and the invoice reconciles to the cent, so escrow releases. A mismatched invoice goes to review instead.</p></div>
+    <div class="dcard"><span class="tag">Solana spend-guard</span><h3>Sign this token transfer?</h3><span class="vd rev">REVIEW</span><p>The Token-2022 mint carries a permanent delegate and a transfer hook — the holder is warned before signing, never silently cleared.</p></div>
+    <div class="dcard"><span class="tag">Agent budget · Visa &amp; AgentKit</span><h3>Spend over the authorised cap?</h3><span class="vd stop">BLOCK</span><p>Every purchase is attested and capped. A spend above the budget is refused, not truncated — and anchorable on EAS.</p></div>
+  </div>
+  <div class="ecos feather">
+    <div class="eco"><span class="en">NVIDIA</span><span class="ed">NIM routing specialist</span></div>
+    <div class="eco"><span class="en">Monad</span><span class="ed">x402 settlement gateway</span></div>
+    <div class="eco"><span class="en">Virtuals ACP</span><span class="ed">Base escrow evaluator</span></div>
+    <div class="eco"><span class="en">Visa TAP</span><span class="ed">RFC 9421 budgets</span></div>
+    <div class="eco"><span class="en">Tencent</span><span class="ed">decision assurance</span></div>
+    <div class="eco"><span class="en">ByteDance</span><span class="ed">compliance-gated creative</span></div>
+    <div class="eco"><span class="en">OpenClaw · Hermes</span><span class="ed">MCP tools + skill</span></div>
+    <div class="eco"><span class="en">Coinbase AgentKit</span><span class="ed">spend-guard action</span></div>
+    <div class="eco"><span class="en">Alibaba</span><span class="ed">trade assurance desk</span></div>
+    <div class="eco"><span class="en">Solana</span><span class="ed">Token-2022 guard</span></div>
+    <div class="eco"><span class="en">EAS</span><span class="ed">on-chain attestation</span></div>
+    <div class="eco"><span class="en">Pay.sh</span><span class="ed">Solana settlement</span></div>
+  </div>
 </section>
 
 <section class="starband in">
