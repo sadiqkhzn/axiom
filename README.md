@@ -99,6 +99,12 @@ routing task — 7/8 vs a 3/8 regex baseline at ~0.5s/call. Live: `POST /api/nvi
 reasoning runs on **Tencent Hunyuan** when a key is set ([docs/TENCENT.md](docs/TENCENT.md)), with a deterministic
 fallback otherwise. `node src/nvidia.ts --benchmark` · `node src/assurance.ts`
 
+It also runs as an **evaluator agent on Virtuals ACP** ([docs/ACP.md](docs/ACP.md)): under the Agent Commerce
+Protocol's on-chain USDC escrow on Base Sepolia, Axiom clears the counterparty (sanctions, identity, website —
+real paid Telegraph calls) and settles the escrow on the verdict — `complete()` releases, `reject()` holds, and a
+spend over the authorised cap is held even for a clean counterparty. The chain binding is a viem wallet from the
+burner key, so no hosted sandbox sign-in is in the path. `node src/acp.ts --selftest`
+
 Between them these cover, on one codebase and one integration: enterprise decision assurance, continuous
 enterprise intelligence, and independent agent/commerce verification — each demonstrated with real paid calls
 and node-verified receipts.
