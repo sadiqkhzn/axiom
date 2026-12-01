@@ -6,6 +6,7 @@
 // and returns the answer with the provider, the price paid, and a node-verified receipt + signal hash.
 
 import { runDirect } from '../src/direct.ts';
+import { checkAnswer } from '../src/answer_check.ts';
 
 export const config = { maxDuration: 60 };
 
@@ -37,6 +38,8 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
   const a: any = r.answer;
   const answer = typeof a === 'string' ? a : (a?.summary || a?.answer || JSON.stringify(a));
+  // Guard the answer before returning it: unreceipted, markup, empty or off-topic answers are flagged/rejected.
+  const check = checkAnswer(r, task);
   res.status(200).json({
     answer,
     specialist: r.specialist ?? 'ranked specialist',
@@ -46,5 +49,6 @@ export default async function handler(req: any, res: any): Promise<void> {
     receiptHash: r.receiptHash ?? '',
     signalHash: r.signalHash ?? '',
     verified: r.verified ?? false,
+    check,
   });
 }

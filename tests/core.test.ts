@@ -8,6 +8,10 @@ import assert from 'node:assert/strict';
 
 import { detectScript, romanize, translateEntity, bestScreeningName } from '../src/multilingual.ts';
 import { screenAddress, looksLikeAddress, OFAC_ADDRESS_COUNTS } from '../src/ofac_addresses.ts';
+import { checkAnswer } from '../src/answer_check.ts';
+
+const mkResult = (answer: unknown, receiptHash: string | null, signalHash: string | null, error?: string): any =>
+  ({ task: '', intent: null, specialist: null, minerId: 'x', answer, costUsd: 0.01, receiptHash, signalHash, verified: null, ms: 1, error });
 
 test('detectScript identifies scripts', () => {
   assert.equal(detectScript('Siemens AG'), 'latin');
@@ -68,6 +72,15 @@ test('screenAddress is shape-aware across chains', () => {
 test('looksLikeAddress distinguishes addresses from names', () => {
   assert.equal(looksLikeAddress('0x098B716B8Aaf21512996dC57EB0615e2383E2f96'), true);
   assert.equal(looksLikeAddress('Siemens AG'), false);
+});
+
+test('answer guard rejects junk and unreceipted answers, passes good ones', () => {
+  const T = 'What is the gas price on Base?';
+  assert.equal(checkAnswer(mkResult('<!doctype html><html><body>PublicNode</body></html>', '0xr', '0xs'), T).verdict, 'REJECT'); // HTML junk
+  assert.equal(checkAnswer(mkResult('', '0xr', '0xs'), T).verdict, 'REJECT'); // empty
+  assert.equal(checkAnswer(mkResult('I found nothing.', '0xr', '0xs'), T).verdict, 'REJECT'); // non-answer
+  assert.equal(checkAnswer(mkResult('The gas price is 0.006 gwei on Base', null, null), T).verdict, 'FLAG'); // unreceipted
+  assert.equal(checkAnswer(mkResult('The gas price is 0.006 gwei on Base', '0xr', '0xs'), T).verdict, 'PASS'); // good
 });
 
 test('OFAC address list is loaded with entries on every chain', () => {

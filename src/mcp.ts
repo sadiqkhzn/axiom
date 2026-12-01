@@ -25,6 +25,7 @@ import { assessAll, renderAssurance } from './rpc_assurance.ts';
 import { screenMultilingual, renderMultilingual } from './multilingual.ts';
 import { assessOperation, renderAgri } from './agri.ts';
 import { assessMining, renderMining } from './mining.ts';
+import { askChecked, renderChecked } from './answer_check.ts';
 
 const text = (s: string) => ({ content: [{ type: 'text' as const, text: s }] });
 
@@ -211,6 +212,19 @@ server.registerTool(
   async ({ operation, asset, dailyOutput, dailyCostUsd, counterparty }) => {
     const r = await assessMining({ operation, asset, dailyOutput, dailyCostUsd, counterparty: counterparty ?? null });
     return text(renderMining(r));
+  },
+);
+
+server.registerTool(
+  'telegraph_ask_verified',
+  {
+    title: 'Ask Telegraph, with an answer-quality guard',
+    description: 'Buy a verified answer AND guard it before you act: the guard rejects an answer that is unreceipted, is markup (an HTML page) rather than data, is empty, declines, or does not address what was asked. Returns the answer plus a PASS / FLAG / REJECT verdict with reasons — so a junk answer that was still billed never gets used.',
+    inputSchema: { task: z.string().describe('the question, e.g. "What is the gas price on Base?"') },
+  },
+  async ({ task }) => {
+    const r = await askChecked(task);
+    return text(renderChecked(r));
   },
 );
 
