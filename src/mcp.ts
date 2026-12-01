@@ -22,6 +22,7 @@ import { investigate, renderInvestigation } from './investigate.ts';
 import { assessTreasury, renderTreasury, type Position } from './treasury.ts';
 import { planSettlement, renderSettlement } from './crosschain.ts';
 import { assessAll, renderAssurance } from './rpc_assurance.ts';
+import { assessService, renderStatseeker, PRESETS } from './statseeker.ts';
 import { screenMultilingual, renderMultilingual } from './multilingual.ts';
 import { assessOperation, renderAgri } from './agri.ts';
 import { assessMining, renderMining } from './mining.ts';
@@ -162,6 +163,23 @@ server.registerTool(
   async ({ chains }) => {
     const results = await assessAll(chains);
     return text(results.map(renderAssurance).join('\n\n'));
+  },
+);
+
+server.registerTool(
+  'enterprise_service_assurance',
+  {
+    title: 'Enterprise digital service assurance',
+    description: 'Statseeker #39-44. Independently MEASURE whether an enterprise digital service can be depended on right now and tomorrow: live DNS resolution, TLS certificate validity and expiry countdown, and HTTP availability + p50/p95 latency over repeated probes. Turns real measurements into a service-assurance verdict (OK/DEGRADED/AT_RISK/DOWN), a predictive-reliability window (cert expiry + latency jitter), capacity headroom vs an SLO, and network intelligence. No fabricated telemetry. Named presets: ' + Object.keys(PRESETS).join(', ') + '. Set receipt:true to also attach a node-verified Telegraph URL/TLS safety receipt (spends test USDC).',
+    inputSchema: {
+      target: z.string().describe('a hostname (e.g. "www.cvs.com") or a preset name (e.g. "walmart", "cvs")'),
+      slo: z.number().optional().describe('p95 latency SLO target in ms (default 800)'),
+      receipt: z.boolean().optional().describe('attach a node-verified Telegraph safety receipt (default false; spends test USDC)'),
+    },
+  },
+  async ({ target, slo, receipt }) => {
+    const a = await assessService(target, { slo: slo ? { latencyMs: slo } : undefined, receipt: receipt === true });
+    return text(renderStatseeker(a));
   },
 );
 

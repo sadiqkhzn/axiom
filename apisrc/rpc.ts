@@ -1,11 +1,19 @@
-// Source for api/rpc.js — P2P.org #49 Institutional Blockchain Infrastructure Assurance.
+// Source for api/rpc.js — Axiom Infrastructure & Service Assurance.
 //   npx esbuild apisrc/rpc.ts --bundle --platform=node --format=esm --packages=external --outfile=api/rpc.js
 //
-//   GET  /api/rpc                 → assess the built-in Ethereum Sepolia + Base Sepolia RPC sets
+// P2P.org #49 — Institutional Blockchain Infrastructure Assurance:
+//   GET  /api/rpc                        → assess the built-in Ethereum Sepolia + Base Sepolia RPC sets
 //   POST /api/rpc { "chains": ["eth-sepolia"] }
-// Pure public-RPC reads: no wallet, no Telegraph spend. Returns per-RPC OK/DEGRADED/INCONSISTENT/FAIL + consensus.
+//
+// Statseeker #39–44 — Enterprise Digital Service Assurance (real DNS/TLS/HTTP measurement, no fabricated telemetry):
+//   POST /api/rpc { "service": "www.cvs.com" }              → one host (#41–44)
+//   POST /api/rpc { "services": ["walmart","cvs"] }         → named enterprise presets (#39/#40) or hosts
+//   POST /api/rpc { "service": "www.cvs.com", "slo": 500 }  → custom p95 SLO target (ms)
+// Measurement is always real and spends nothing. A node-verified Telegraph URL/TLS receipt is attached only when
+// the request sets { "receipt": true } AND a wallet is configured — the public default is measurement-only.
 
 import { assessAll } from '../src/rpc_assurance.ts';
+import { assessService, PRESETS } from '../src/statseeker.ts';
 
 export const config = { maxDuration: 30 };
 
@@ -27,6 +35,26 @@ export default async function handler(req: any, res: any): Promise<void> {
   if (overLimit(ip)) { res.status(429).json({ error: 'daily limit reached for this IP, try again tomorrow' }); return; }
   try {
     const body = (req.body && typeof req.body === 'object') ? req.body : {};
+
+    // Statseeker #39–44 — enterprise service assurance when a service/services target is given.
+    const svcList: string[] = Array.isArray(body.services)
+      ? body.services.map((s: any) => String(s))
+      : (typeof body.service === 'string' ? [body.service] : []);
+    if (svcList.length > 0) {
+      const slo = Number.isFinite(Number(body.slo)) ? { latencyMs: Number(body.slo) } : undefined;
+      const samples = Number.isFinite(Number(body.samples)) ? Number(body.samples) : undefined;
+      const receipt = body.receipt === true; // public default: measurement-only, no spend
+      const services = await Promise.all(
+        svcList.slice(0, 5).map((t) => assessService(t, { slo, samples, receipt })),
+      );
+      res.status(200).json({
+        ecosystem: 'statseeker', useCases: '#39-44', presets: Object.keys(PRESETS),
+        services, generatedAt: new Date().toISOString(),
+      });
+      return;
+    }
+
+    // P2P.org #49 — blockchain infrastructure assurance (default).
     const ids = Array.isArray(body.chains) ? body.chains.map((c: any) => String(c)) : undefined;
     const results = await assessAll(ids);
     res.status(200).json({ chains: results, generatedAt: new Date().toISOString() });
