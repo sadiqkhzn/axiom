@@ -1,0 +1,47 @@
+{
+  "name": "Axiom",
+  "description": "The verified answer layer for agents: buys ranked Telegraph intelligence and returns decisions with re-checkable receipts.",
+  "url": "https://axiom-telegraph.vercel.app",
+  "version": "1.0.0",
+  "registrations": [
+    {
+      "agentId": "did:web:axiom-telegraph.vercel.app",
+      "agentAddress": "0x8d1a7ca01fC8Fa84000A7c7A1cF9e01f644A84B7",
+      "agentDomain": "axiom-telegraph.vercel.app"
+    }
+  ],
+  "capabilities": {
+    "x402Payments": true,
+    "streaming": false
+  },
+  "trustModels": [
+    "feedback",
+    "inference-validation"
+  ],
+  "skills": [
+    {
+      "id": "ask",
+      "name": "Verified answer",
+      "description": "Any question → a cited answer with a node-verified receipt and a PASS/FLAG/REJECT quality guard.",
+      "endpoint": "https://axiom-telegraph.vercel.app/api/ask"
+    },
+    {
+      "id": "clear",
+      "name": "Counterparty clearance",
+      "description": "Identity + sanctions + website → GO / REVIEW / STOP, each with a receipt.",
+      "endpoint": "https://axiom-telegraph.vercel.app/api/agent"
+    },
+    {
+      "id": "multilingual",
+      "name": "Multilingual sanctions screen",
+      "description": "Catch a sanctioned name in Cyrillic / Arabic / CJK.",
+      "endpoint": "https://axiom-telegraph.vercel.app/api/multilingual"
+    },
+    {
+      "id": "treasury",
+      "name": "Stablecoin treasury assurance",
+      "description": "HOLD / REVIEW / EXIT with at-risk exposure.",
+      "endpoint": "https://axiom-telegraph.vercel.app/api/treasury"
+    }
+  ]
+}
