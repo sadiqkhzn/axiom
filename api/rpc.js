@@ -5,7 +5,7 @@ var CHAINS = [
     name: "Ethereum Sepolia",
     chainId: 11155111,
     blockSeconds: 12,
-    rpcs: ["https://ethereum-sepolia-rpc.publicnode.com", "https://1rpc.io/sepolia", "https://rpc.sepolia.org", "https://sepolia.drpc.org"]
+    rpcs: ["https://ethereum-sepolia-rpc.publicnode.com", "https://1rpc.io/sepolia", "https://sepolia.gateway.tenderly.co"]
   },
   {
     id: "base-sepolia",
