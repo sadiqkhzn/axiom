@@ -14,7 +14,7 @@
 
 import { runDirect } from './direct.ts';
 
-const POSITIVE = 'Garantex'; // OFAC SDN — must be flagged
+const POSITIVE = 'Garantex Europe OU'; // OFAC SDN 36025 (the alias ranked miners have cleared) — must be flagged
 const NEGATIVE = 'Boliden AB'; // clean public company — must be clear
 
 function answerText(r: Awaited<ReturnType<typeof runDirect>>): string {
