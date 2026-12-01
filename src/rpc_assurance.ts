@@ -23,7 +23,7 @@ type ChainConfig = { id: string; name: string; chainId: number; blockSeconds: nu
 const CHAINS: ChainConfig[] = [
   {
     id: 'eth-sepolia', name: 'Ethereum Sepolia', chainId: 11155111, blockSeconds: 12,
-    rpcs: ['https://ethereum-sepolia-rpc.publicnode.com', 'https://1rpc.io/sepolia', 'https://sepolia.gateway.tenderly.co'],
+    rpcs: ['https://ethereum-sepolia-rpc.publicnode.com', 'https://sepolia.gateway.tenderly.co'],
   },
   {
     id: 'base-sepolia', name: 'Base Sepolia', chainId: 84532, blockSeconds: 2,
