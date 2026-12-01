@@ -2,12 +2,13 @@ openapi: 3.0.3
 info:
   title: Axiom — Verified Telegraph Intelligence
   description: >
-    ByteDance use case #34 — a reusable Telegraph integration for Coze agents. Import this OpenAPI spec as a Coze
-    plugin and any Coze agent can buy independently ranked specialist intelligence through Telegraph: a verified
-    answer to a plain-language question, a counterparty clearance before a payment, and a Hunyuan-powered case
-    investigation — each a real paid call on testnet with a node-verified receipt and signal hash the buyer can
+    ByteDance use cases #34–#38 — a reusable Telegraph integration for Coze agents. Import this one OpenAPI spec
+    as a Coze plugin and any Coze agent can buy independently ranked specialist intelligence through Telegraph:
+    a verified cited answer, a counterparty clearance before a payment, a Hunyuan-powered case investigation, a
+    compliance-gated merchant listing, a multilingual sanctions screen, and digital-service / infrastructure
+    assurance — each a real paid call on testnet with a node-verified receipt and signal hash the buyer can
     re-check. One plugin, every intent. No key or account needed to call the public endpoints.
-  version: 1.0.0
+  version: 1.1.0
 servers:
   - url: https://axiom-telegraph.vercel.app
 paths:
@@ -99,3 +100,94 @@ paths:
                   floor: { type: string, enum: [GO, REVIEW, STOP] }
                   reasoner: { type: string, enum: [tencent-hunyuan, deterministic-fallback] }
                   text: { type: string }
+  /api/merchant:
+    post:
+      operationId: listMerchantProduct
+      summary: >
+        ByteDance #35 — clear a seller (hard gate) then generate a market-ready product listing only if not blocked.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [merchant, product]
+              properties:
+                merchant: { type: string, description: Seller legal name. }
+                product: { type: string, description: The product to list. }
+                website: { type: string, nullable: true, description: Seller domain to screen. }
+                markets: { type: array, items: { type: string }, description: 'ISO market codes, e.g. US or EU.' }
+      responses:
+        '200':
+          description: A LIST / REVIEW / BLOCK decision; a blocked seller gets no listing.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  decision: { type: string, enum: [LIST, REVIEW, BLOCK] }
+                  listing: { type: object, nullable: true, description: Market-ready listing when cleared. }
+                  rationale: { type: array, items: { type: string } }
+                  receipts: { type: array, items: { type: object }, description: One receipt per clearance check. }
+                  clearance: { type: object }
+                  text: { type: string }
+  /api/multilingual:
+    post:
+      operationId: screenMultilingual
+      summary: >
+        Screen a counterparty whose name may be in a non-Latin script (Cyrillic, Arabic, CJK); romanizes and screens
+        every form, keeping the most restrictive result so a native-script sanctioned name is caught, not cleared.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, description: The counterparty name in any script, e.g. "Рособоронэкспорт". }
+      responses:
+        '200':
+          description: A CLEAR / REVIEW / BLOCK result with the romanization and the receipts behind it.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  input: { type: string }
+                  script: { type: string, description: detected script (latin/cyrillic/arabic/cjk). }
+                  romanized: { type: string }
+                  decision: { type: string, enum: [CLEAR, REVIEW, BLOCK] }
+                  caughtVia: { type: string, nullable: true, description: which form produced the restrictive match. }
+                  packs: { type: array, items: { type: object }, description: per-form screening results + receipts. }
+                  text: { type: string }
+  /api/rpc:
+    post:
+      operationId: assureService
+      summary: >
+        Service & infrastructure assurance. Give a service/services host (Statseeker #39–44 — DNS/TLS/latency into an
+        SLA verdict) OR chains (P2P.org #49 — multi-RPC consensus). Measurement is real and spends nothing.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                service: { type: string, description: 'A host or preset such as www.cvs.com, walmart or cvs (Statseeker use cases 39-44).' }
+                services: { type: array, items: { type: string }, description: 'Up to 5 hosts or presets to assess at once.' }
+                slo: { type: number, description: 'p95 latency SLO target in ms (default 800).' }
+                samples: { type: number, description: 'HTTP samples per host (default 5).' }
+                chains: { type: array, items: { type: string, enum: [eth-sepolia, base-sepolia] }, description: 'P2P.org use case 49 infrastructure assurance instead of a service.' }
+      responses:
+        '200':
+          description: Per-target assurance — a service verdict (OK/DEGRADED/AT_RISK/DOWN) or per-RPC consensus.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ecosystem: { type: string, nullable: true, description: '"statseeker" for a service assessment.' }
+                  useCases: { type: string, nullable: true, example: '#39-44' }
+                  services: { type: array, items: { type: object }, description: Per-host verdict + measured values + Statseeker answers. }
+                  chains: { type: array, items: { type: object }, description: Per-chain RPC consensus (when chains were given). }
+                  generatedAt: { type: string }
