@@ -130,7 +130,7 @@ function quoteFromChallenge(header) {
   return { amountUusdc: Number(option.amount), payTo: option.payTo, network: option.network, asset: option.asset };
 }
 var PAID_TIMEOUT_MS = 45e3;
-var PAYMENT_RETRIES = 2;
+var PAYMENT_RETRIES = 4;
 var TelegraphClient = class {
   node;
   fetchFn;
@@ -207,7 +207,7 @@ var TelegraphClient = class {
           signal: deadline
         });
         if (response.status !== 402 || attempt === PAYMENT_RETRIES) break;
-        await this.sleep(500 * (attempt + 1));
+        await this.sleep(Math.floor(Math.min(4e3, 400 * 2 ** attempt) * (0.5 + Math.random() * 0.5)));
       }
     } catch (error) {
       if (error instanceof TelegraphError) throw error;
@@ -319,7 +319,7 @@ function subjectOf(task, intent) {
     const u = task.match(/\bhttps?:\/\/\S+/i);
     if (u) return u[0].replace(/[).,?!"'”’]+$/, "");
     const d = task.match(/\b([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?)/i);
-    if (d) return d[1].replace(/[).,?!"'”’]+$/, "");
+    if (d) return `https://${d[1].replace(/[).,?!"'”’]+$/, "")}`;
   }
   const quoted = task.match(/["'“‘]([^"'”’]{2,})["'”’]/);
   if (quoted) return quoted[1].trim();

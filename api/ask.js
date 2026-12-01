@@ -126,7 +126,7 @@ function quoteFromChallenge(header) {
   return { amountUusdc: Number(option.amount), payTo: option.payTo, network: option.network, asset: option.asset };
 }
 var PAID_TIMEOUT_MS = 45e3;
-var PAYMENT_RETRIES = 2;
+var PAYMENT_RETRIES = 4;
 var TelegraphClient = class {
   node;
   fetchFn;
@@ -203,7 +203,7 @@ var TelegraphClient = class {
           signal: deadline
         });
         if (response.status !== 402 || attempt === PAYMENT_RETRIES) break;
-        await this.sleep(500 * (attempt + 1));
+        await this.sleep(Math.floor(Math.min(4e3, 400 * 2 ** attempt) * (0.5 + Math.random() * 0.5)));
       }
     } catch (error) {
       if (error instanceof TelegraphError) throw error;

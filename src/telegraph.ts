@@ -250,7 +250,10 @@ type AskBody = {
 };
 
 const PAID_TIMEOUT_MS = 45_000;
-const PAYMENT_RETRIES = 2;
+// A rejected settlement is almost always a nonce race: several serverless instances sign from the same burner
+// at once. Each instance has its own in-process queue, so the only cross-instance cure is to retry a few times
+// with JITTERED exponential backoff — fixed backoff just makes the colliding instances collide again in lockstep.
+const PAYMENT_RETRIES = 4;
 
 export class TelegraphClient {
   private readonly node: string;
@@ -335,7 +338,8 @@ export class TelegraphClient {
         // A bare 402 after signing is a rejected settlement (usually a nonce race), not a decline: retry with a fresh one.
         // Each retry signs again, so the guard re-checks the caps and counts it.
         if (response.status !== 402 || attempt === PAYMENT_RETRIES) break;
-        await this.sleep(500 * (attempt + 1));
+        // Exponential backoff with full jitter so concurrent instances spread out instead of retrying in lockstep.
+        await this.sleep(Math.floor((Math.min(4_000, 400 * 2 ** attempt)) * (0.5 + Math.random() * 0.5)));
       }
     } catch (error) {
       if (error instanceof TelegraphError) throw error;

@@ -161,7 +161,7 @@ var init_telegraph = __esm({
       }
     };
     PAID_TIMEOUT_MS = 45e3;
-    PAYMENT_RETRIES = 2;
+    PAYMENT_RETRIES = 4;
     TelegraphClient = class {
       node;
       fetchFn;
@@ -238,7 +238,7 @@ var init_telegraph = __esm({
               signal: deadline
             });
             if (response.status !== 402 || attempt === PAYMENT_RETRIES) break;
-            await this.sleep(500 * (attempt + 1));
+            await this.sleep(Math.floor(Math.min(4e3, 400 * 2 ** attempt) * (0.5 + Math.random() * 0.5)));
           }
         } catch (error) {
           if (error instanceof TelegraphError) throw error;
