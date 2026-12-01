@@ -1,0 +1,44 @@
+# NVIDIA NeMo Agent Toolkit × Telegraph (mission #23) — Axiom integration.
+#
+# Registers Axiom's Telegraph MCP server as a NeMo Agent Toolkit function group, so a Nemotron-powered agent can
+# buy independently ranked Telegraph intelligence — and GUARD every answer — through one install. The MCP server
+# enforces hard spend caps ($0.05/call, $2/day, testnet USDC) server-side; no deposit/withdraw tool is exposed to
+# the model. Run with:  nat run --config_file integrations/nemo/config.yml --input "<task>"
+
+function_groups:
+  telegraph:
+    _type: mcp_client
+    server:
+      transport: stdio
+      command: "node"
+      args: ["src/mcp.ts"]          # run from the repo root; enforces spend caps + receipts
+    include:
+      - telegraph_ask_verified       # buy an answer AND guard it: PASS / FLAG / REJECT (rejects HTML/empty/unreceipted)
+      - telegraph_clearance          # counterparty clearance -> GO / REVIEW / STOP, with receipts
+      - telegraph_verify             # independently verify another agent's claims
+      - telegraph_screen_multilingual # catch a sanctioned name in Cyrillic / Arabic / CJK
+      - telegraph_investigate        # resolve a complaint / insurance claim / security alert on verified evidence
+      - telegraph_treasury           # stablecoin treasury: HOLD / REVIEW / EXIT
+      - telegraph_settlement         # cross-chain settlement: SETTLE / HOLD / REVIEW
+      - blockchain_rpc_assurance     # RPC infrastructure assurance: OK / DEGRADED / INCONSISTENT / FAIL
+    tool_overrides:
+      telegraph_ask_verified:
+        alias: ask_telegraph
+        description: "Buy a verified answer to a plain-language question from the top-ranked Telegraph specialist, with a node-verified receipt. The answer carries a PASS/FLAG/REJECT quality verdict — do NOT act on a REJECT (it is markup, empty, unreceipted or off-topic)."
+      telegraph_clearance:
+        alias: clear_counterparty
+        description: "Before a payment, clear a counterparty (legal identity + sanctions + website) and get GO / REVIEW / STOP with the evidence and receipts."
+
+llms:
+  nemotron:
+    _type: nim
+    model_name: nvidia/nemotron-3-super-120b-a12b   # swap for your NIM/Nemotron deployment (e.g. nemotron-3-ultra)
+    temperature: 0.0
+    max_tokens: 1024
+
+workflow:
+  _type: react_agent
+  llm_name: nemotron
+  verbose: true
+  tool_names:
+    - telegraph
