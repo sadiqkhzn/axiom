@@ -47,15 +47,26 @@ import { Axiom } from 'axiom-telegraph';       // npm i axiom-telegraph
 const ax = new Axiom();
 const d = await ax.clear('Siemens AG', { website: 'siemens.com' });  // GO / REVIEW / STOP
 ```
-Or install the **MCP server** and any MCP agent (Claude, Cursor, NVIDIA NeMo — see `integrations/nemo/`) gets 12
+Or install the **MCP server** and any MCP agent (Claude, Cursor, NVIDIA NeMo — see `integrations/nemo/`) gets 14
 Telegraph tools natively:
 ```bash
 git clone https://github.com/sadiqkhzn/axiom && cd axiom && npm install && node src/mcp.ts
 ```
+Prefer a no-code path? Import the **Coze plugin** (`integrations/coze/openapi.yaml`) and any Coze agent gets six of
+the tools.
+
+## 5b. Keyless assurance — try it with no wallet at all
+Two endpoints MEASURE real data instead of buying, so they cost nothing and need no key — the fastest thing to try:
+```bash
+# Enterprise digital service assurance (live DNS/TLS/latency → an SLA verdict):
+curl -s -X POST https://axiom-telegraph.vercel.app/api/rpc -d '{"service":"www.cvs.com"}'
+# Solana staking & validator assurance (real getVoteAccounts, cross-checked):
+curl -s -X POST https://axiom-telegraph.vercel.app/api/rpc -d '{"staking":true,"top":5}'
+```
 
 ## 6. Reproduce the whole thing in one command
 ```bash
-bash scripts/demo.sh    # 5 live checks against production, each with a re-checkable receipt
+bash scripts/demo.sh    # 7 live checks against production (~2 min; the paid ones return a re-checkable receipt)
 ```
 
 ---

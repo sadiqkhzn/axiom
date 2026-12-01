@@ -51,6 +51,17 @@ R=$(curl -s -m 60 "$B/api/rpc")
 echo "   Ethereum Sepolia RPCs -> $(jget "$R" "d.chains&&(d.chains[0].healthy+'/'+d.chains[0].total+' healthy')")"
 echo
 
+bold "6 · Enterprise service assurance — measured, not guessed (Statseeker #39-44)"
+R=$(post /api/rpc '{"service":"www.cvs.com","samples":3}')
+echo "   www.cvs.com -> $(jget "$R" "d.services&&d.services[0].verdict")   $(jget "$R" "d.services&&d.services[0].useCases&&d.services[0].useCases['#43 Capacity planning']")"
+echo
+
+bold "7 · Staking & validator assurance — real Solana data (P2P.org #45-48)"
+R=$(post /api/rpc '{"staking":true,"top":5}')
+echo "   $(jget "$R" "d.network&&(d.network.validators+' active + '+d.network.delinquents+' delinquent, RPC '+d.network.rpcConsensus)")"
+echo "   allocation -> $(jget "$R" "d.allocation&&d.allocation.verdict")   top pick $(jget "$R" "d.allocation&&d.allocation.top&&(d.allocation.top[0].votePubkey.slice(0,8)+'… ('+d.allocation.top[0].reliability+')')")"
+echo
+
 dim "Re-check any answer on the public node (no wallet):  GET $NODE/<signalHash>"
 dim "One-liner for your own agent:  npx axiom-telegraph ask \"Is binance.com safe right now?\""
 dim "Testnet only · spend caps \$0.05/call, \$2/day · repo: github.com/sadiqkhzn/axiom"
