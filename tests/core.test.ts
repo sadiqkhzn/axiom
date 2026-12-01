@@ -83,6 +83,16 @@ test('answer guard rejects junk and unreceipted answers, passes good ones', () =
   assert.equal(checkAnswer(mkResult('The gas price is 0.006 gwei on Base', '0xr', '0xs'), T).verdict, 'PASS'); // good
 });
 
+test('ERC-8004 receipt binding is signed and recovers to the agent identity', async () => {
+  const { agentAddress, bindReceipt } = await import('../src/erc8004.ts');
+  const { verifyMessage } = await import('viem');
+  const addr = agentAddress();
+  assert.match(addr, /^0x[0-9a-fA-F]{40}$/);
+  const b = await bindReceipt({ task: 'test', signalHash: '0xabc', receiptHash: '0xdef' });
+  const msg = JSON.stringify({ agent: b.agent, agentId: b.agentId, task: b.task, signalHash: b.signalHash, receiptHash: b.receiptHash, issuedAt: b.issuedAt });
+  assert.equal(await verifyMessage({ address: addr, message: msg, signature: b.signature }), true);
+});
+
 test('OFAC address list is loaded with entries on every chain', () => {
   assert.ok(OFAC_ADDRESS_COUNTS.evm > 0);
   assert.ok(OFAC_ADDRESS_COUNTS.bitcoin > 0);
