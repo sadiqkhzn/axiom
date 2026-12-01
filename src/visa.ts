@@ -81,6 +81,15 @@ function attest(method: string, url: string, body: string, priv: KeyObject, keyi
 }
 
 // ---- Budget-capped multi-intelligence purchase. ----
+// Produce a Trusted Agent Protocol authorisation for a payment decision (real Visa attestation when @visa/cli is
+// connected, else the RFC 9421 equivalent). Reused by the procurement flow. Never moves money.
+export function authorizePayment(payload: { merchant: string; amountUsd: number; purpose: string }): { via: string; keyid: string; signature: string; idempotencyKey: string } {
+  const { priv, keyid } = loadOrCreateAgent();
+  const body = JSON.stringify(payload);
+  const a = attest('POST', `${NODE}/authorize`, body, priv, keyid);
+  return { via: a.via, keyid, signature: a.headers['Signature'] ?? '', idempotencyKey: randomUUID() };
+}
+
 export type Check = { label: string; task: string; intent?: string; minerId?: string; endpoint?: string };
 
 export type Purchase = {
