@@ -932,6 +932,71 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
 }
 
+// src/answer_check.ts
+var NON_ANSWER = /\b(found nothing|no answer|not available|cannot provide|could not|unable to|no data|n\/?a)\b/i;
+var MARKUP = /<\/?(html|body|head|div|span|table|p|a|script|!doctype)[\s>]/i;
+var STOP = new Set("is are was the a an on in of to for and or not it its be do does did can could with from this that what which who whose when where why how list name on-chain are you your please check screen scan sanctions sanctioned list lists safe right now exact".split(/\s+/));
+function answerText(r) {
+  const a = r.answer;
+  if (a == null) return "";
+  if (typeof a === "string") return a;
+  return String(a.answer ?? a.summary ?? a.text ?? JSON.stringify(a));
+}
+function addressesTask(task, text) {
+  const lc = text.toLowerCase();
+  const toks = task.toLowerCase().replace(/[^\p{L}\p{N}.\-\s]/gu, " ").split(/\s+/).filter((t) => t.length > 3 && !STOP.has(t));
+  if (toks.length === 0) return true;
+  return toks.some((t) => lc.includes(t));
+}
+function checkAnswer(r, task) {
+  const flags = [];
+  const reasons = [];
+  const text = answerText(r);
+  const receipted = !!(r.signalHash || r.receiptHash);
+  if (r.error) {
+    flags.push("ERROR");
+    reasons.push(`the call errored: ${r.error}`);
+  }
+  if (!receipted) {
+    flags.push("UNRECEIPTED");
+    reasons.push("no receipt or signal hash \u2014 the answer cannot be re-checked on the node");
+  }
+  if (MARKUP.test(text)) {
+    flags.push("NOT_DATA");
+    reasons.push("the answer is markup (an HTML page), not structured data");
+  }
+  if (!text.trim()) {
+    flags.push("EMPTY");
+    reasons.push("the answer is empty");
+  } else if (NON_ANSWER.test(text) && text.length < 160) {
+    flags.push("NON_ANSWER");
+    reasons.push("the answer declines or says it found nothing");
+  }
+  if (text.trim() && !MARKUP.test(text) && !addressesTask(task, text)) {
+    flags.push("OFF_TOPIC");
+    reasons.push("the answer does not restate or address what was asked");
+  }
+  const hard = flags.some((f) => ["ERROR", "EMPTY", "NOT_DATA", "NON_ANSWER"].includes(f));
+  const soft = flags.some((f) => ["UNRECEIPTED", "OFF_TOPIC"].includes(f));
+  const verdict = hard ? "REJECT" : soft ? "FLAG" : "PASS";
+  return { verdict, flags, reasons, receipted };
+}
+async function askChecked(task) {
+  const r = await runDirect(task);
+  return { ...r, check: checkAnswer(r, task) };
+}
+function renderChecked(r) {
+  const mark = r.check.verdict === "PASS" ? "PASS \u2705" : r.check.verdict === "REJECT" ? "REJECT \u26D4" : "FLAG \u26A0\uFE0F";
+  const a = typeof r.answer === "string" ? r.answer : JSON.stringify(r.answer?.answer ?? r.answer);
+  const L = [`Answer check \u2014 ${mark}`, `  answer: ${String(a).slice(0, 120)}`, `  miner: ${r.minerId ?? "ranked"} \xB7 receipt: ${r.receiptHash ? "yes" : "no"} \xB7 signal: ${r.signalHash ? "yes" : "no"}`];
+  for (const reason of r.check.reasons) L.push(`  \u2022 ${reason}`);
+  return L.join("\n");
+}
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const task = process.argv.slice(2).join(" ").trim() || "Is binance.com safe right now?";
+  console.log(renderChecked(await askChecked(task)));
+}
+
 // src/agent.ts
 var IDENTITY = { key: "identity", label: "Legal identity", minerId: "731005", endpoint: "/enrich", param: "name" };
 var SANCTIONS = { key: "sanctions", label: "Sanctions screen", minerId: "731002", endpoint: "/screen", param: "name" };
@@ -1034,16 +1099,19 @@ var ClearanceAgent = class {
         settled: false,
         note: `settlement unavailable: ${e.message}`
       })) : null;
+      const receiptHash = p.receipt?.receipt_hash ?? null;
+      const check = checkAnswer({ answer: p.result, receiptHash, signalHash: p.signalHash }, query);
       return {
         ...base,
         answer: p.result,
         verdict: read.verdict,
         flag: read.flag,
         costUsd: p.costUsd,
-        receiptHash: p.receipt?.receipt_hash ?? null,
+        receiptHash,
         signalHash: p.signalHash,
         verified,
-        settlement
+        settlement,
+        check
       };
     } catch (err) {
       return { ...base, error: err.message, verdict: `${spec.label} unavailable`, flag: "review" };
@@ -1067,6 +1135,10 @@ var ClearanceAgent = class {
       else if (s.flag === "review" && decision !== "STOP") decision = "REVIEW";
     }
     if (normalised) rationale.push(`Name screened as "${screenName}" (normalised from ${detectScript(input.counterparty)} script "${input.counterparty}").`);
+    if (decision === "GO" && steps.some((s) => s.check?.verdict === "REJECT")) {
+      decision = "REVIEW";
+      rationale.push("An answer failed the quality guard (markup, empty or unreceipted) \u2014 review before relying on this clearance.");
+    }
     if (decision === "GO") rationale.push("All checks cleared with verified receipts \u2014 safe to release payment.");
     else if (decision === "STOP") rationale.push("A blocking check failed \u2014 do not release payment.");
     else rationale.push("At least one check needs human review before releasing payment.");

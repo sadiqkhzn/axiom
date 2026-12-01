@@ -25,6 +25,7 @@ import {
 import { payingFetchFromKey } from './wallet.ts';
 import { settleSpend, type SolanaSettlement } from './settle.ts';
 import { bestScreeningName, detectScript } from './multilingual.ts';
+import { checkAnswer, type AnswerCheck } from './answer_check.ts';
 
 // The specialists this agent composes, in the order it consults them. endpoint + param are each miner's
 // canonical intent_mapping values, so a direct-by-id buy matches what the miner serves.
@@ -48,6 +49,7 @@ export type IntelligenceStep = {
   signalHash: string | null;
   verified: boolean | null;
   settlement: SolanaSettlement | null;
+  check?: AnswerCheck; // answer-quality guard on this step's answer (PASS / FLAG / REJECT)
   error?: string;
 };
 
@@ -173,10 +175,12 @@ export class ClearanceAgent {
             rail: 'Pay.sh (Solana)', settled: false, note: `settlement unavailable: ${(e as Error).message}`,
           } as SolanaSettlement))
         : null;
+      const receiptHash = p.receipt?.receipt_hash ?? null;
+      const check = checkAnswer({ answer: p.result, receiptHash, signalHash: p.signalHash } as any, query);
       return {
         ...base, answer: p.result, verdict: read.verdict, flag: read.flag,
-        costUsd: p.costUsd, receiptHash: p.receipt?.receipt_hash ?? null, signalHash: p.signalHash,
-        verified, settlement,
+        costUsd: p.costUsd, receiptHash, signalHash: p.signalHash,
+        verified, settlement, check,
       };
     } catch (err) {
       return { ...base, error: (err as Error).message, verdict: `${spec.label} unavailable`, flag: 'review' };
@@ -206,6 +210,11 @@ export class ClearanceAgent {
       else if (s.flag === 'review' && decision !== 'STOP') decision = 'REVIEW';
     }
     if (normalised) rationale.push(`Name screened as "${screenName}" (normalised from ${detectScript(input.counterparty)} script "${input.counterparty}").`);
+    // Answer-quality guard: never clear on a junk answer (markup, empty, unreceipted) even if a miner's own flag was ok.
+    if (decision === 'GO' && steps.some((s) => s.check?.verdict === 'REJECT')) {
+      decision = 'REVIEW';
+      rationale.push('An answer failed the quality guard (markup, empty or unreceipted) — review before relying on this clearance.');
+    }
     if (decision === 'GO') rationale.push('All checks cleared with verified receipts — safe to release payment.');
     else if (decision === 'STOP') rationale.push('A blocking check failed — do not release payment.');
     else rationale.push('At least one check needs human review before releasing payment.');

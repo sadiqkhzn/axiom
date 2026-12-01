@@ -19,8 +19,8 @@ __export(attest_exports, {
   SCHEMA_UID: () => SCHEMA_UID,
   anchorDecision: () => anchorDecision
 });
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { readFileSync as readFileSync2 } from "node:fs";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
 import {
   createPublicClient,
   createWalletClient,
@@ -34,10 +34,10 @@ import {
 } from "viem";
 import { sepolia } from "viem/chains";
 import { privateKeyToAccount as privateKeyToAccount2 } from "viem/accounts";
-function loadKey() {
+function loadKey2() {
   let k = process.env.EVM_PRIVATE_KEY;
   if (!k) {
-    const m = readFileSync(fileURLToPath(new URL("../.env", import.meta.url)), "utf8").match(/^EVM_PRIVATE_KEY=(.+)$/m);
+    const m = readFileSync2(fileURLToPath2(new URL("../.env", import.meta.url)), "utf8").match(/^EVM_PRIVATE_KEY=(.+)$/m);
     if (!m) throw new Error("EVM_PRIVATE_KEY not set");
     k = m[1].trim().replace(/^["']|["']$/g, "");
   }
@@ -92,7 +92,7 @@ var init_attest = __esm({
       { type: "function", name: "attest", stateMutability: "payable", inputs: [{ name: "request", type: "tuple", components: [{ name: "schema", type: "bytes32" }, { name: "data", type: "tuple", components: [{ name: "recipient", type: "address" }, { name: "expirationTime", type: "uint64" }, { name: "revocable", type: "bool" }, { name: "refUID", type: "bytes32" }, { name: "data", type: "bytes" }, { name: "value", type: "uint256" }] }] }], outputs: [{ type: "bytes32" }] },
       { type: "event", name: "Attested", inputs: [{ name: "recipient", type: "address", indexed: true }, { name: "attester", type: "address", indexed: true }, { name: "uid", type: "bytes32", indexed: false }, { name: "schemaUID", type: "bytes32", indexed: true }] }
     ];
-    account = privateKeyToAccount2(loadKey());
+    account = privateKeyToAccount2(loadKey2());
     pub = createPublicClient({ chain: sepolia, transport: http() });
     wallet = createWalletClient({ account, chain: sepolia, transport: http() });
     SCHEMA_UID = keccak256(encodePacked(["string", "address", "bool"], [SCHEMA, RESOLVER, REVOCABLE]));
@@ -105,12 +105,12 @@ var init_attest = __esm({
 });
 
 // src/merchant.ts
-import { readFileSync as readFileSync3 } from "node:fs";
-import { fileURLToPath as fileURLToPath3 } from "node:url";
+import { readFileSync as readFileSync4 } from "node:fs";
+import { fileURLToPath as fileURLToPath4 } from "node:url";
 
 // src/agent.ts
-import { readFileSync as readFileSync2 } from "node:fs";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
+import { readFileSync as readFileSync3 } from "node:fs";
+import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // src/telegraph.ts
 var BASE_SEPOLIA = "eip155:84532";
@@ -812,14 +812,201 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
 }
 
+// src/direct.ts
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+var SPECIALISTS = {
+  // endpoint + param are each miner's CANONICAL intent_mapping values (not the public alias), so the node's
+  // direct-by-id buy matches what the miner serves.
+  SANCTIONS_SCREENING_MATCH_GENERAL: { minerId: "731002", method: "GET", endpoint: "/screen", param: "name", label: "Sanctions screen" },
+  B2B_IDENTITY_ENRICHMENT_GENERAL: { minerId: "731005", method: "GET", endpoint: "/enrich", param: "name", label: "B2B identity" },
+  URL_SAFE_GENERAL: { minerId: "731006", method: "GET", endpoint: "/url-scan", param: "url", label: "URL/TLS safety" }
+};
+function classify(task) {
+  const t = task.toLowerCase();
+  if (/\b(sanction|ofac|sdn|watch\s?list|blocklist|embargo)/.test(t)) return "SANCTIONS_SCREENING_MATCH_GENERAL";
+  if (/\bhttps?:\/\/|\b(tls|ssl|certificate|domain safe|url safe|is .* safe)\b/.test(t)) return "URL_SAFE_GENERAL";
+  if (/\b(company|entity|lei|legal name|jurisdiction|incorporat|who is .*(ltd|inc|corp|pty)|enrich)\b/.test(t)) return "B2B_IDENTITY_ENRICHMENT_GENERAL";
+  return null;
+}
+var SUBJECT_STOP = new Set(
+  "ofac sdn ofsi un eu uk us usa lei tls ssl url ssn vat iban swift bic treasury sanction sanctions sanctioned watchlist watch blocklist blacklist embargo listed company companies entity entities business firm legal jurisdiction incorporated registered exact government a an the is are was were be been do does did can could would should it on in of to for by with from against per and or not any all please check screen screened scan lookup look resolve enrich verify about who what which whose when where why how tell me give show list lists name named".split(
+    /\s+/
+  )
+);
+var stripEdges = (w) => w.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, "");
+function subjectOf(task, intent) {
+  if (intent === "URL_SAFE_GENERAL") {
+    const u = task.match(/\bhttps?:\/\/\S+/i);
+    if (u) return u[0].replace(/[).,?!"'”’]+$/, "");
+    const d = task.match(/\b([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?)/i);
+    if (d) return `https://${d[1].replace(/[).,?!"'”’]+$/, "")}`;
+  }
+  const quoted = task.match(/["'“‘]([^"'”’]{2,})["'”’]/);
+  if (quoted) return quoted[1].trim();
+  const tokens = task.replace(/[?.!,;:]+/g, " ").split(/\s+/).filter(Boolean);
+  const isEntity = (w) => {
+    const bare = stripEdges(w);
+    if (!bare || SUBJECT_STOP.has(bare.toLowerCase())) return false;
+    return /^[A-Z]/.test(bare) || /\d/.test(bare);
+  };
+  let best = [];
+  let cur = [];
+  for (const w of tokens) {
+    if (isEntity(w)) {
+      cur.push(stripEdges(w));
+      if (cur.length > best.length) best = cur.slice();
+    } else cur = [];
+  }
+  if (best.length) return best.join(" ");
+  return task.replace(/^[^A-Za-z0-9]*/, "").replace(
+    /\b(please|is|are|was|does|do|did|check|screen|scan|look\s*up|resolve|enrich|verify|tell me about|who\s+is|what\s+is|the\s+company|the\s+entity|company|entity|the|on|in|of|to|for|against|per|any|a|an|exact|lei|ofac|sdn|ofsi|sanctions?|sanctioned|watch\s*list|blocklist|embargo|government|list|name)\b/gi,
+    " "
+  ).replace(/[?.]+\s*$/, "").replace(/["'“”‘’]/g, "").replace(/\s+/g, " ").trim() || task.trim();
+}
+function loadKey() {
+  if (process.env.EVM_PRIVATE_KEY) return process.env.EVM_PRIVATE_KEY;
+  const envPath = fileURLToPath(new URL("../.env", import.meta.url));
+  const m = readFileSync(envPath, "utf8").match(/^EVM_PRIVATE_KEY=(.+)$/m);
+  if (!m) throw new Error("EVM_PRIVATE_KEY not found in .env (copy .env.example to .env and set it)");
+  return m[1].trim();
+}
+async function runDirect(task, forcedIntent) {
+  const t0 = Date.now();
+  const mapped = forcedIntent || classify(task);
+  const spec = mapped && SPECIALISTS[mapped] ? SPECIALISTS[mapped] : null;
+  const route = spec ? "specialist" : "ranked";
+  const base = {
+    task,
+    intent: spec ? mapped : forcedIntent ?? null,
+    specialist: spec ? spec.label : "ranked routing",
+    route,
+    minerId: spec ? spec.minerId : null,
+    answer: null,
+    costUsd: null,
+    receiptHash: null,
+    signalHash: null,
+    verified: null,
+    ms: 0
+  };
+  const limiter = new SpendLimiter({ perCallUusdc: 5e4, dailyUusdc: 5e5, store: new MemorySpendStore() });
+  const guard = new PaymentGuard(limiter);
+  const wallet2 = payingFetchFromKey(loadKey(), guard);
+  const client = new TelegraphClient({ payingFetch: wallet2.fetch, guard, limiter });
+  try {
+    const buy = spec ? await client.askMiner(spec.minerId, spec.method, spec.endpoint, { [spec.param]: subjectOf(task, mapped) }) : await client.ask(task);
+    let verified = null;
+    if (buy.signalHash) {
+      const chk = await checkPurchase(client, buy).catch(() => null);
+      verified = chk ? chk.published && (chk.nodeVerified ?? false) && (chk.sameAnswer ?? false) : null;
+    }
+    return {
+      task,
+      intent: buy.intent ?? base.intent,
+      specialist: spec ? spec.label : buy.minerName || "ranked routing",
+      route,
+      minerId: buy.minerId || base.minerId,
+      answer: buy.result,
+      costUsd: buy.costUsd,
+      receiptHash: buy.receipt?.receipt_hash ?? null,
+      signalHash: buy.signalHash,
+      verified,
+      ms: Date.now() - t0
+    };
+  } catch (err) {
+    return { ...base, ms: Date.now() - t0, error: err.message };
+  }
+}
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const args = process.argv.slice(2);
+  let forced;
+  const ix = args.indexOf("--intent");
+  if (ix >= 0) {
+    forced = args[ix + 1];
+    args.splice(ix, 2);
+  }
+  const task = args.join(" ").trim();
+  if (!task) {
+    console.error('usage: node direct.ts [--intent INTENT] "<task>"');
+    process.exit(1);
+  }
+  const out = await runDirect(task, forced);
+  console.log(JSON.stringify(out, null, 2));
+}
+
+// src/answer_check.ts
+var NON_ANSWER = /\b(found nothing|no answer|not available|cannot provide|could not|unable to|no data|n\/?a)\b/i;
+var MARKUP = /<\/?(html|body|head|div|span|table|p|a|script|!doctype)[\s>]/i;
+var STOP = new Set("is are was the a an on in of to for and or not it its be do does did can could with from this that what which who whose when where why how list name on-chain are you your please check screen scan sanctions sanctioned list lists safe right now exact".split(/\s+/));
+function answerText(r) {
+  const a = r.answer;
+  if (a == null) return "";
+  if (typeof a === "string") return a;
+  return String(a.answer ?? a.summary ?? a.text ?? JSON.stringify(a));
+}
+function addressesTask(task, text) {
+  const lc = text.toLowerCase();
+  const toks = task.toLowerCase().replace(/[^\p{L}\p{N}.\-\s]/gu, " ").split(/\s+/).filter((t) => t.length > 3 && !STOP.has(t));
+  if (toks.length === 0) return true;
+  return toks.some((t) => lc.includes(t));
+}
+function checkAnswer(r, task) {
+  const flags = [];
+  const reasons = [];
+  const text = answerText(r);
+  const receipted = !!(r.signalHash || r.receiptHash);
+  if (r.error) {
+    flags.push("ERROR");
+    reasons.push(`the call errored: ${r.error}`);
+  }
+  if (!receipted) {
+    flags.push("UNRECEIPTED");
+    reasons.push("no receipt or signal hash \u2014 the answer cannot be re-checked on the node");
+  }
+  if (MARKUP.test(text)) {
+    flags.push("NOT_DATA");
+    reasons.push("the answer is markup (an HTML page), not structured data");
+  }
+  if (!text.trim()) {
+    flags.push("EMPTY");
+    reasons.push("the answer is empty");
+  } else if (NON_ANSWER.test(text) && text.length < 160) {
+    flags.push("NON_ANSWER");
+    reasons.push("the answer declines or says it found nothing");
+  }
+  if (text.trim() && !MARKUP.test(text) && !addressesTask(task, text)) {
+    flags.push("OFF_TOPIC");
+    reasons.push("the answer does not restate or address what was asked");
+  }
+  const hard = flags.some((f) => ["ERROR", "EMPTY", "NOT_DATA", "NON_ANSWER"].includes(f));
+  const soft = flags.some((f) => ["UNRECEIPTED", "OFF_TOPIC"].includes(f));
+  const verdict = hard ? "REJECT" : soft ? "FLAG" : "PASS";
+  return { verdict, flags, reasons, receipted };
+}
+async function askChecked(task) {
+  const r = await runDirect(task);
+  return { ...r, check: checkAnswer(r, task) };
+}
+function renderChecked(r) {
+  const mark = r.check.verdict === "PASS" ? "PASS \u2705" : r.check.verdict === "REJECT" ? "REJECT \u26D4" : "FLAG \u26A0\uFE0F";
+  const a = typeof r.answer === "string" ? r.answer : JSON.stringify(r.answer?.answer ?? r.answer);
+  const L = [`Answer check \u2014 ${mark}`, `  answer: ${String(a).slice(0, 120)}`, `  miner: ${r.minerId ?? "ranked"} \xB7 receipt: ${r.receiptHash ? "yes" : "no"} \xB7 signal: ${r.signalHash ? "yes" : "no"}`];
+  for (const reason of r.check.reasons) L.push(`  \u2022 ${reason}`);
+  return L.join("\n");
+}
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const task = process.argv.slice(2).join(" ").trim() || "Is binance.com safe right now?";
+  console.log(renderChecked(await askChecked(task)));
+}
+
 // src/agent.ts
 var IDENTITY = { key: "identity", label: "Legal identity", minerId: "731005", endpoint: "/enrich", param: "name" };
 var SANCTIONS = { key: "sanctions", label: "Sanctions screen", minerId: "731002", endpoint: "/screen", param: "name" };
 var URLSAFE = { key: "website", label: "Website safety", minerId: "731006", endpoint: "/url-scan", param: "url" };
-function loadKey2() {
+function loadKey3() {
   if (process.env.EVM_PRIVATE_KEY) return process.env.EVM_PRIVATE_KEY;
-  const envPath = fileURLToPath2(new URL("../.env", import.meta.url));
-  const m = readFileSync2(envPath, "utf8").match(/^EVM_PRIVATE_KEY=(.+)$/m);
+  const envPath = fileURLToPath3(new URL("../.env", import.meta.url));
+  const m = readFileSync3(envPath, "utf8").match(/^EVM_PRIVATE_KEY=(.+)$/m);
   if (!m) throw new Error("EVM_PRIVATE_KEY not found in .env (copy .env.example to .env and set it)");
   return m[1].trim();
 }
@@ -876,7 +1063,7 @@ var ClearanceAgent = class {
     } else {
       const limiter = new SpendLimiter({ perCallUusdc: 5e4, dailyUusdc: 5e5, store: new MemorySpendStore() });
       const guard = new PaymentGuard(limiter);
-      const wallet2 = payingFetchFromKey(loadKey2(), guard);
+      const wallet2 = payingFetchFromKey(loadKey3(), guard);
       this.client = new TelegraphClient({ payingFetch: wallet2.fetch, guard, limiter });
     }
     this.settleOn = opts?.settle ?? true;
@@ -914,16 +1101,19 @@ var ClearanceAgent = class {
         settled: false,
         note: `settlement unavailable: ${e.message}`
       })) : null;
+      const receiptHash = p.receipt?.receipt_hash ?? null;
+      const check = checkAnswer({ answer: p.result, receiptHash, signalHash: p.signalHash }, query);
       return {
         ...base,
         answer: p.result,
         verdict: read.verdict,
         flag: read.flag,
         costUsd: p.costUsd,
-        receiptHash: p.receipt?.receipt_hash ?? null,
+        receiptHash,
         signalHash: p.signalHash,
         verified,
-        settlement
+        settlement,
+        check
       };
     } catch (err) {
       return { ...base, error: err.message, verdict: `${spec.label} unavailable`, flag: "review" };
@@ -947,6 +1137,10 @@ var ClearanceAgent = class {
       else if (s.flag === "review" && decision !== "STOP") decision = "REVIEW";
     }
     if (normalised) rationale.push(`Name screened as "${screenName}" (normalised from ${detectScript(input.counterparty)} script "${input.counterparty}").`);
+    if (decision === "GO" && steps.some((s) => s.check?.verdict === "REJECT")) {
+      decision = "REVIEW";
+      rationale.push("An answer failed the quality guard (markup, empty or unreceipted) \u2014 review before relying on this clearance.");
+    }
     if (decision === "GO") rationale.push("All checks cleared with verified receipts \u2014 safe to release payment.");
     else if (decision === "STOP") rationale.push("A blocking check failed \u2014 do not release payment.");
     else rationale.push("At least one check needs human review before releasing payment.");
@@ -1041,7 +1235,7 @@ var ARK_URL = process.env.ARK_BASE_URL || "https://ark.ap-southeast.bytepluses.c
 var ARK_MODEL = process.env.BYTEDANCE_MODEL || "deepseek-v4-flash-260425";
 function envFromFile(name) {
   try {
-    const m = readFileSync3(fileURLToPath3(new URL("../.env", import.meta.url)), "utf8").match(new RegExp(`^${name}=(.+)$`, "m"));
+    const m = readFileSync4(fileURLToPath4(new URL("../.env", import.meta.url)), "utf8").match(new RegExp(`^${name}=(.+)$`, "m"));
     return m ? m[1].trim().replace(/^["']|["']$/g, "") : null;
   } catch {
     return null;
