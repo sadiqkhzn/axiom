@@ -11,9 +11,15 @@
 //   POST /api/rpc { "service": "www.cvs.com", "slo": 500 }  → custom p95 SLO target (ms)
 // Measurement is always real and spends nothing. A node-verified Telegraph URL/TLS receipt is attached only when
 // the request sets { "receipt": true } AND a wallet is configured — the public default is measurement-only.
+//
+// P2P.org #45–48 — Staking & Validator Assurance (real Solana getVoteAccounts, cross-checked, no spend):
+//   POST /api/rpc { "staking": true }                 → rank the top validators (allocation + reliability)
+//   POST /api/rpc { "staking": true, "top": 15 }
+//   POST /api/rpc { "validator": "<votePubkey>" }     → assess one validator
 
 import { assessAll } from '../src/rpc_assurance.ts';
 import { assessService, PRESETS } from '../src/statseeker.ts';
+import { assessStaking } from '../src/staking.ts';
 
 export const config = { maxDuration: 30 };
 
@@ -51,6 +57,17 @@ export default async function handler(req: any, res: any): Promise<void> {
         ecosystem: 'statseeker', useCases: '#39-44', presets: Object.keys(PRESETS),
         services, generatedAt: new Date().toISOString(),
       });
+      return;
+    }
+
+    // P2P.org #45–48 — Solana staking & validator assurance.
+    if (body.staking === true || typeof body.validator === 'string' || Number.isFinite(Number(body.validators)) || Number.isFinite(Number(body.top))) {
+      const r = await assessStaking({
+        top: Number.isFinite(Number(body.top)) ? Number(body.top) : (Number.isFinite(Number(body.validators)) ? Number(body.validators) : undefined),
+        validator: typeof body.validator === 'string' ? body.validator : undefined,
+        slo: Number.isFinite(Number(body.maxCommission)) ? { maxCommission: Number(body.maxCommission) } : undefined,
+      });
+      res.status(200).json({ ecosystem: 'p2p.org-staking', useCases: '#45-48', ...r });
       return;
     }
 

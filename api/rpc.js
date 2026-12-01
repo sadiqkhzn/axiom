@@ -780,6 +780,152 @@ if (process.argv[1] && fileURLToPath2(import.meta.url) === process.argv[1]) {
   });
 }
 
+// src/staking.ts
+import { fileURLToPath as fileURLToPath3 } from "node:url";
+var RPCS = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"];
+var LAMPORTS = 1e9;
+var DEFAULT_SLO2 = { maxCommission: 10, watchSlotsBehind: 32, avoidSlotsBehind: 150, maxConcentrationPct: 5 };
+async function getVoteAccounts(rpc) {
+  const res = await fetch(rpc, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getVoteAccounts", params: [{ keepUnstakedDelinquents: false }] }),
+    signal: AbortSignal.timeout(2e4)
+  });
+  if (!res.ok) throw new Error(`${rpc}: HTTP ${res.status}`);
+  const j = await res.json();
+  if (!j.result) throw new Error(`${rpc}: no result`);
+  return j.result;
+}
+function earningCreditsThisEpoch(epochCredits) {
+  if (!epochCredits || epochCredits.length === 0) return false;
+  const last = epochCredits[epochCredits.length - 1];
+  return (last[1] ?? 0) - (last[2] ?? 0) > 0;
+}
+function normalize(v, delinquent) {
+  return {
+    votePubkey: v.votePubkey,
+    nodePubkey: v.nodePubkey,
+    commission: v.commission,
+    stakeSol: v.activatedStake / LAMPORTS,
+    earningCredits: earningCreditsThisEpoch(v.epochCredits),
+    lastVote: v.lastVote,
+    slotsBehind: 0,
+    delinquent
+  };
+}
+function classifyValidator(v, ctx, slo = DEFAULT_SLO2) {
+  const reasons = [];
+  const concentrationPct = ctx.totalStakeSol > 0 ? Math.round(v.stakeSol / ctx.totalStakeSol * 1e4) / 100 : 0;
+  const behind = v.slotsBehind;
+  let reliability = "RELIABLE";
+  if (v.delinquent) {
+    reliability = "AVOID";
+    reasons.push("validator is DELINQUENT (not voting)");
+  } else if (v.commission >= 100) {
+    reliability = "AVOID";
+    reasons.push("commission is 100% \u2014 delegator earns nothing");
+  } else if (behind > slo.avoidSlotsBehind) {
+    reliability = "AVOID";
+    reasons.push(`${behind} slots behind the tip \u2014 not keeping up`);
+  } else if (!v.earningCredits) {
+    reliability = "AVOID";
+    reasons.push("earned no vote credits this epoch");
+  } else {
+    if (v.commission > slo.maxCommission) {
+      reliability = "WATCH";
+      reasons.push(`commission ${v.commission}% exceeds the ${slo.maxCommission}% target`);
+    }
+    if (behind > slo.watchSlotsBehind) {
+      reliability = "WATCH";
+      reasons.push(`${behind} slots behind the tip`);
+    }
+    if (concentrationPct > slo.maxConcentrationPct) {
+      reliability = "WATCH";
+      reasons.push(`holds ${concentrationPct}% of stake \u2014 concentration raises systemic risk`);
+    }
+  }
+  let rewardStatus;
+  if (v.delinquent || !v.earningCredits || behind > slo.avoidSlotsBehind) rewardStatus = "AT_RISK";
+  else if (v.commission > slo.maxCommission) rewardStatus = "ERODED";
+  else rewardStatus = "ON_TRACK";
+  const liveness = Math.max(0, 1 - behind / slo.avoidSlotsBehind);
+  const concPenalty = concentrationPct > slo.maxConcentrationPct * 2 ? 0.5 : 1;
+  const score = v.delinquent ? 0 : Math.round((1 - v.commission / 100) * liveness * concPenalty * 1e3) / 1e3;
+  if (reasons.length === 0) reasons.push(`commission ${v.commission}%, ${behind} slots behind, ${concentrationPct}% of stake`);
+  const useCases = {
+    "#47 Validator Reliability": `${reliability} \u2014 ${reasons[0]}`,
+    "#46 Staking Allocation": `score ${score} (commission ${v.commission}% \xB7 ${behind} slots behind \xB7 ${concentrationPct}% of stake)`,
+    "#45 Staking Reward Assurance": rewardStatus === "ON_TRACK" ? `ON_TRACK \u2014 commission takes ${v.commission}% of rewards, validator is current and earning` : rewardStatus === "ERODED" ? `ERODED \u2014 ${v.commission}% commission meaningfully reduces delegator yield` : `AT_RISK \u2014 ${v.delinquent ? "delinquent" : !v.earningCredits ? "not earning credits" : `${behind} slots behind`}, rewards are not accruing`
+  };
+  return { votePubkey: v.votePubkey, reliability, rewardStatus, score, slotsBehind: behind, concentrationPct, reasons, useCases };
+}
+async function assessStaking(opts = {}) {
+  const top = Math.max(1, Math.min(50, opts.top ?? 10));
+  const slo = { ...DEFAULT_SLO2, ...opts.slo ?? {} };
+  const [primary, secondary] = await Promise.allSettled(RPCS.map(getVoteAccounts));
+  if (primary.status !== "fulfilled") throw new Error(`no Solana RPC responded: ${primary.reason}`);
+  const data = primary.value;
+  const current = data.current.map((v) => normalize(v, false));
+  const delinquent = data.delinquent.map((v) => normalize(v, true));
+  const all = [...current, ...delinquent];
+  const tipSlot = all.reduce((mx, v) => Math.max(mx, v.lastVote), 0);
+  for (const v of all) v.slotsBehind = Math.max(0, tipSlot - v.lastVote);
+  let rpcConsensus = "single-rpc (cross-check endpoint unavailable)";
+  if (secondary.status === "fulfilled") {
+    const a = data.current.length + data.delinquent.length;
+    const b = secondary.value.current.length + secondary.value.delinquent.length;
+    const diff = Math.abs(a - b);
+    rpcConsensus = diff <= Math.max(3, a * 0.02) ? `consistent (\xB1${diff} across 2 RPCs)` : `DIVERGENT (${a} vs ${b} across 2 RPCs)`;
+  }
+  const totalStakeSol = all.reduce((s, v) => s + v.stakeSol, 0);
+  const ctx = { tipSlot, totalStakeSol, validators: current.length, delinquents: delinquent.length };
+  let pool;
+  if (opts.validator) {
+    const found = all.find((v) => v.votePubkey === opts.validator || v.nodePubkey === opts.validator);
+    if (!found) throw new Error(`validator ${opts.validator} not found in the current or delinquent set`);
+    pool = [found];
+  } else {
+    pool = current.slice().sort((a, b) => b.stakeSol - a.stakeSol).slice(0, top);
+  }
+  const assessed = pool.map((v) => classifyValidator(v, ctx, slo));
+  const ranked = assessed.slice().sort((a, b) => b.score - a.score);
+  const eligible = ranked.filter((a) => a.reliability === "RELIABLE");
+  const allocation = {
+    verdict: eligible.length > 0 ? "ALLOCATE" : "HOLD",
+    top: (eligible.length > 0 ? eligible : ranked).slice(0, 3)
+  };
+  return { network: { ...ctx, rpcConsensus }, allocation, assessed, generatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+}
+function renderStaking(r) {
+  const L = [];
+  L.push(`STAKING & VALIDATOR ASSURANCE \u2014 Solana (P2P.org #45-48)`);
+  L.push(`  network: ${r.network.validators} active + ${r.network.delinquents} delinquent \xB7 tip slot ${r.network.tipSlot} \xB7 RPC ${r.network.rpcConsensus}`);
+  L.push(`  #46 Allocation: ${r.allocation.verdict}`);
+  for (const a of r.allocation.top) L.push(`      \u2192 ${a.votePubkey.slice(0, 8)}\u2026 score ${a.score} (${a.reliability})`);
+  L.push(`  assessed ${r.assessed.length} validator(s):`);
+  for (const a of r.assessed.slice(0, 12)) {
+    L.push(`    ${a.votePubkey.slice(0, 8)}\u2026  ${a.reliability} \xB7 reward ${a.rewardStatus} \xB7 score ${a.score} \xB7 ${a.slotsBehind} behind`);
+    L.push(`        ${a.reasons[0]}`);
+  }
+  L.push("  #48 Commercialisation: reachable as a provider via MCP (staking_validator_assurance), /api/rpc {staking}, and the npm SDK.");
+  return L.join("\n");
+}
+async function main2() {
+  const args = process.argv.slice(2);
+  const topIdx = args.indexOf("--top");
+  const top = topIdx >= 0 ? Number(args[topIdx + 1]) : void 0;
+  const validator = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--top");
+  const r = await assessStaking({ top, validator });
+  console.log(renderStaking(r));
+}
+if (process.argv[1] && fileURLToPath3(import.meta.url) === process.argv[1]) {
+  main2().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+}
+
 // apisrc/rpc.ts
 var config = { maxDuration: 30 };
 var PER_IP_PER_DAY = 60;
@@ -820,6 +966,15 @@ async function handler(req, res) {
         services,
         generatedAt: (/* @__PURE__ */ new Date()).toISOString()
       });
+      return;
+    }
+    if (body.staking === true || typeof body.validator === "string" || Number.isFinite(Number(body.validators)) || Number.isFinite(Number(body.top))) {
+      const r = await assessStaking({
+        top: Number.isFinite(Number(body.top)) ? Number(body.top) : Number.isFinite(Number(body.validators)) ? Number(body.validators) : void 0,
+        validator: typeof body.validator === "string" ? body.validator : void 0,
+        slo: Number.isFinite(Number(body.maxCommission)) ? { maxCommission: Number(body.maxCommission) } : void 0
+      });
+      res.status(200).json({ ecosystem: "p2p.org-staking", useCases: "#45-48", ...r });
       return;
     }
     const ids = Array.isArray(body.chains) ? body.chains.map((c) => String(c)) : void 0;
