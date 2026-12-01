@@ -23,6 +23,7 @@ import { assessTreasury, renderTreasury, type Position } from './treasury.ts';
 import { planSettlement, renderSettlement } from './crosschain.ts';
 import { assessAll, renderAssurance } from './rpc_assurance.ts';
 import { assessService, renderStatseeker, PRESETS } from './statseeker.ts';
+import { assessStaking, renderStaking } from './staking.ts';
 import { screenMultilingual, renderMultilingual } from './multilingual.ts';
 import { assessOperation, renderAgri } from './agri.ts';
 import { assessMining, renderMining } from './mining.ts';
@@ -180,6 +181,22 @@ server.registerTool(
   async ({ target, slo, receipt }) => {
     const a = await assessService(target, { slo: slo ? { latencyMs: slo } : undefined, receipt: receipt === true });
     return text(renderStatseeker(a));
+  },
+);
+
+server.registerTool(
+  'staking_validator_assurance',
+  {
+    title: 'Staking & validator assurance (Solana)',
+    description: 'P2P.org #45-48. Reads Solana validator state straight off public RPCs (getVoteAccounts), cross-checks two endpoints, and turns it into delegation guidance: #47 reliability (delinquency, vote lag behind the tip, commission → RELIABLE/WATCH/AVOID), #46 allocation (ranked ALLOCATE/HOLD), and #45 reward assurance (commission drag + liveness → ON_TRACK/ERODED/AT_RISK). Real on-chain data, keyless, no spend. Rank the top validators by stake, or assess one by vote pubkey.',
+    inputSchema: {
+      validator: z.string().optional().describe('a specific validator vote pubkey (or node pubkey); omit to rank the top validators'),
+      top: z.number().optional().describe('how many validators to rank by stake (default 10)'),
+    },
+  },
+  async ({ validator, top }) => {
+    const r = await assessStaking({ validator, top });
+    return text(renderStaking(r));
   },
 );
 
