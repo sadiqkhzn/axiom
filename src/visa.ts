@@ -179,9 +179,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (bi >= 0) args.splice(bi, 2);
   const counterparty = args.join(' ').trim() || 'Siemens AG';
   const checks: Check[] = [
-    { label: 'Legal identity', task: counterparty, intent: 'B2B_IDENTITY_ENRICHMENT_GENERAL', minerId: '731005', endpoint: '/enrich' },
-    { label: 'Sanctions screen', task: counterparty, intent: 'SANCTIONS_SCREENING_MATCH_GENERAL', minerId: '731002', endpoint: '/screen' },
-    { label: 'Website safety', task: `https://${counterparty.toLowerCase().replace(/[^a-z0-9]+/g, '')}.com`, intent: 'URL_SAFE_GENERAL', minerId: '731006', endpoint: '/url-scan' },
+    { label: 'Legal identity', task: counterparty, intent: 'B2B_IDENTITY_ENRICHMENT_GENERAL', minerId: '5300', endpoint: '/enrich' },
+    { label: 'Sanctions screen', task: counterparty, intent: 'SANCTIONS_SCREENING_MATCH_GENERAL', minerId: '5298', endpoint: '/screen' },
+    { label: 'Website safety', task: `https://${counterparty.toLowerCase().replace(/[^a-z0-9]+/g, '')}.com`, intent: 'URL_SAFE_GENERAL', minerId: '5297', endpoint: '/url-scan' },
   ];
   const run = await buyWithinBudget(counterparty, checks, budget);
   console.log(renderVisa(run));

@@ -415,9 +415,10 @@ var init_direct = __esm({
     SPECIALISTS = {
       // endpoint + param are each miner's CANONICAL intent_mapping values (not the public alias), so the node's
       // direct-by-id buy matches what the miner serves.
-      SANCTIONS_SCREENING_MATCH_GENERAL: { minerId: "731002", method: "GET", endpoint: "/screen", param: "name", label: "Sanctions screen" },
-      B2B_IDENTITY_ENRICHMENT_GENERAL: { minerId: "731005", method: "GET", endpoint: "/enrich", param: "name", label: "B2B identity" },
-      URL_SAFE_GENERAL: { minerId: "731006", method: "GET", endpoint: "/url-scan", param: "url", label: "URL/TLS safety" }
+      // Registration IDs (the node retired the old YAML IDs 731002/731005/731006 on 3 Dec — direct-by-id now needs these).
+      SANCTIONS_SCREENING_MATCH_GENERAL: { minerId: "5298", method: "GET", endpoint: "/screen", param: "name", label: "Sanctions screen" },
+      B2B_IDENTITY_ENRICHMENT_GENERAL: { minerId: "5300", method: "GET", endpoint: "/enrich", param: "name", label: "B2B identity" },
+      URL_SAFE_GENERAL: { minerId: "5297", method: "GET", endpoint: "/url-scan", param: "url", label: "URL/TLS safety" }
     };
     SUBJECT_STOP = new Set(
       "ofac sdn ofsi un eu uk us usa lei tls ssl url ssn vat iban swift bic treasury sanction sanctions sanctioned watchlist watch blocklist blacklist embargo listed company companies entity entities business firm legal jurisdiction incorporated registered exact government a an the is are was were be been do does did can could would should it on in of to for by with from against per and or not any all please check screen screened scan lookup look resolve enrich verify about who what which whose when where why how tell me give show list lists name named".split(
@@ -723,7 +724,7 @@ function classifyService(m, slo = DEFAULT_SLO) {
 }
 async function attachReceipt(host) {
   if (!hasWallet()) {
-    return { attached: false, note: "measurement-only \u2014 set EVM_PRIVATE_KEY to attach a node-verified Telegraph URL/TLS safety receipt (miner 731006)" };
+    return { attached: false, note: "measurement-only \u2014 set EVM_PRIVATE_KEY to attach a node-verified Telegraph URL/TLS safety receipt (miner 5297)" };
   }
   try {
     const { runDirect: runDirect2 } = await init_direct().then(() => direct_exports);

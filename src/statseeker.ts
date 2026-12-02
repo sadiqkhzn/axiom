@@ -16,7 +16,7 @@
 //                                configured, a node-verified Telegraph receipt that the domain itself is safe.
 //
 // This is real: it runs live against public DNS/TLS/HTTP, needs no key and spends nothing. A Telegraph URL/TLS
-// safety receipt (miner 731006) is attached only when EVM_PRIVATE_KEY is set — otherwise the run is labelled
+// safety receipt (miner 5297) is attached only when EVM_PRIVATE_KEY is set — otherwise the run is labelled
 // measurement-only and stays honest about it. The verdict logic (classifyService) is a pure function so it is
 // unit-tested deterministically without touching the network.
 //
@@ -216,7 +216,7 @@ export function classifyService(m: Measurement, slo: Slo = DEFAULT_SLO): Omit<Se
 // ---------------------------------------------------------------------------------------------------------------
 async function attachReceipt(host: string): Promise<ServiceAssessment['telegraph']> {
   if (!hasWallet()) {
-    return { attached: false, note: 'measurement-only — set EVM_PRIVATE_KEY to attach a node-verified Telegraph URL/TLS safety receipt (miner 731006)' };
+    return { attached: false, note: 'measurement-only — set EVM_PRIVATE_KEY to attach a node-verified Telegraph URL/TLS safety receipt (miner 5297)' };
   }
   try {
     const { runDirect } = await import('./direct.ts');

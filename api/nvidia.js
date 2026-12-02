@@ -297,9 +297,10 @@ function payingFetchFromKey(privateKey, guard) {
 var SPECIALISTS = {
   // endpoint + param are each miner's CANONICAL intent_mapping values (not the public alias), so the node's
   // direct-by-id buy matches what the miner serves.
-  SANCTIONS_SCREENING_MATCH_GENERAL: { minerId: "731002", method: "GET", endpoint: "/screen", param: "name", label: "Sanctions screen" },
-  B2B_IDENTITY_ENRICHMENT_GENERAL: { minerId: "731005", method: "GET", endpoint: "/enrich", param: "name", label: "B2B identity" },
-  URL_SAFE_GENERAL: { minerId: "731006", method: "GET", endpoint: "/url-scan", param: "url", label: "URL/TLS safety" }
+  // Registration IDs (the node retired the old YAML IDs 731002/731005/731006 on 3 Dec — direct-by-id now needs these).
+  SANCTIONS_SCREENING_MATCH_GENERAL: { minerId: "5298", method: "GET", endpoint: "/screen", param: "name", label: "Sanctions screen" },
+  B2B_IDENTITY_ENRICHMENT_GENERAL: { minerId: "5300", method: "GET", endpoint: "/enrich", param: "name", label: "B2B identity" },
+  URL_SAFE_GENERAL: { minerId: "5297", method: "GET", endpoint: "/url-scan", param: "url", label: "URL/TLS safety" }
 };
 function classify(task) {
   const t = task.toLowerCase();
