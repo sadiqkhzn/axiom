@@ -996,237 +996,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   console.log(renderChecked(await askChecked(task)));
 }
 
-// src/agent.ts
-var IDENTITY = { key: "identity", label: "Legal identity", minerId: "5300", endpoint: "/enrich", param: "name" };
-var SANCTIONS = { key: "sanctions", label: "Sanctions screen", minerId: "5298", endpoint: "/screen", param: "name" };
-var URLSAFE = { key: "website", label: "Website safety", minerId: "5297", endpoint: "/url-scan", param: "url" };
-function loadKey3() {
-  if (process.env.EVM_PRIVATE_KEY) return process.env.EVM_PRIVATE_KEY;
-  const envPath = fileURLToPath3(new URL("../.env", import.meta.url));
-  const m = readFileSync3(envPath, "utf8").match(/^EVM_PRIVATE_KEY=(.+)$/m);
-  if (!m) throw new Error("EVM_PRIVATE_KEY not found in .env (copy .env.example to .env and set it)");
-  return m[1].trim();
-}
-function readSanctions(a) {
-  const label = String(a?.label ?? a?.verdict ?? a?.status ?? "").toUpperCase();
-  const summary = String(a?.summary ?? a?.answer ?? "").trim();
-  if (/\bBLOCK|MATCH|LISTED|SDN\b/.test(label) || /\bBLOCK\b/.test(summary.toUpperCase())) {
-    return { verdict: summary || "Sanctions match \u2014 BLOCK", flag: "stop" };
-  }
-  if (/\bREVIEW|PARTIAL|POSSIBLE\b/.test(label) || /\bREVIEW\b/.test(summary.toUpperCase())) {
-    return { verdict: summary || "Possible match \u2014 REVIEW", flag: "review" };
-  }
-  if (/\bCLEAR|NO MATCH|CLEARED\b/.test(label) || /\bCLEAR\b/.test(summary.toUpperCase())) {
-    return { verdict: summary || "No sanctions match \u2014 CLEAR", flag: "ok" };
-  }
-  return { verdict: summary || "Sanctions verdict unavailable", flag: "review" };
-}
-function readIdentity(a) {
-  const found = a?.found === true || Boolean(a?.lei || a?.legal_name);
-  const status = String(a?.status ?? "").toUpperCase();
-  const name = a?.legal_name ?? a?.company ?? null;
-  const lei = a?.lei ?? null;
-  if (found && lei && status === "ACTIVE") {
-    return { verdict: `Registered: ${name} (LEI ${lei}, ${a?.jurisdiction ?? "?"}, ACTIVE)`, flag: "ok" };
-  }
-  if (found) {
-    return { verdict: `Resolved ${name ?? "entity"}${lei ? ` (LEI ${lei})` : ""}${status ? `, status ${status}` : ", no active LEI"} \u2014 confirm before paying`, flag: "review" };
-  }
-  return { verdict: "No registered legal entity resolved \u2014 confirm the counterparty before paying", flag: "review" };
-}
-function readWebsite(a) {
-  const summary = String(a?.summary ?? a?.answer ?? "").trim();
-  const verdict = String(a?.verdict ?? a?.label ?? a?.status ?? "").toLowerCase();
-  if (a?.safe === true || verdict === "safe") return { verdict: summary || "Website safe", flag: "ok" };
-  if (a?.safe === false || /malicious|phishing|unsafe|typosquat|scam|suspicious/.test(verdict)) {
-    return { verdict: summary || "Website flagged unsafe", flag: "review" };
-  }
-  if (typeof a?.risk === "number") {
-    return a.risk >= 0.5 ? { verdict: summary || `Elevated risk ${a.risk}`, flag: "review" } : { verdict: summary || "Website within risk tolerance", flag: "ok" };
-  }
-  return { verdict: summary || "Website verdict unavailable", flag: "ok" };
-}
-var READERS = {
-  identity: readIdentity,
-  sanctions: readSanctions,
-  website: readWebsite
-};
-var ClearanceAgent = class {
-  client;
-  settleOn;
-  constructor(opts) {
-    if (opts?.client) {
-      this.client = opts.client;
-    } else {
-      const limiter = new SpendLimiter({ perCallUusdc: 5e4, dailyUusdc: 5e5, store: new MemorySpendStore() });
-      const guard = new PaymentGuard(limiter);
-      const wallet2 = payingFetchFromKey(loadKey3(), guard);
-      this.client = new TelegraphClient({ payingFetch: wallet2.fetch, guard, limiter });
-    }
-    this.settleOn = opts?.settle ?? true;
-  }
-  async buy(spec, query) {
-    const base = {
-      key: spec.key,
-      label: spec.label,
-      minerId: spec.minerId,
-      query,
-      verdict: "",
-      flag: "review",
-      answer: null,
-      costUsd: null,
-      receiptHash: null,
-      signalHash: null,
-      verified: null,
-      settlement: null
-    };
-    try {
-      let p;
-      try {
-        p = await this.client.askMiner(spec.minerId, "GET", spec.endpoint, { [spec.param]: query });
-      } catch {
-        p = await this.client.askMiner(spec.minerId, "GET", spec.endpoint, { [spec.param]: query });
-      }
-      let verified = null;
-      if (p.signalHash) {
-        const chk = await checkPurchase(this.client, p).catch(() => null);
-        verified = chk ? chk.published && (chk.nodeVerified ?? false) && (chk.sameAnswer ?? false) : null;
-      }
-      const read = READERS[spec.key](p.result);
-      const settlement = this.settleOn ? await settleSpend({ amountUsd: p.costUsd ?? 0.01, memo: `${spec.label}: ${query}` }).catch((e) => ({
-        rail: "Pay.sh (Solana)",
-        settled: false,
-        note: `settlement unavailable: ${e.message}`
-      })) : null;
-      const receiptHash = p.receipt?.receipt_hash ?? null;
-      const check = checkAnswer({ answer: p.result, receiptHash, signalHash: p.signalHash }, query);
-      return {
-        ...base,
-        answer: p.result,
-        verdict: read.verdict,
-        flag: read.flag,
-        costUsd: p.costUsd,
-        receiptHash,
-        signalHash: p.signalHash,
-        verified,
-        settlement,
-        check
-      };
-    } catch (err) {
-      return { ...base, error: err.message, verdict: `${spec.label} unavailable`, flag: "review" };
-    }
-  }
-  async clear(input) {
-    const steps = [];
-    const screenName = bestScreeningName(input.counterparty);
-    const normalised = screenName !== input.counterparty;
-    steps.push(await this.buy(IDENTITY, input.counterparty));
-    steps.push(await this.buy(SANCTIONS, normalised ? screenName : input.counterparty));
-    if (input.website) {
-      const site = /^https?:\/\//i.test(input.website) ? input.website : `https://${input.website.replace(/^\/+/, "")}`;
-      steps.push(await this.buy(URLSAFE, site));
-    }
-    const rationale = [];
-    let decision = "GO";
-    for (const s of steps) {
-      rationale.push(`${s.label}: ${s.verdict}`);
-      if (s.flag === "stop") decision = "STOP";
-      else if (s.flag === "review" && decision !== "STOP") decision = "REVIEW";
-    }
-    if (normalised) rationale.push(`Name screened as "${screenName}" (normalised from ${detectScript(input.counterparty)} script "${input.counterparty}").`);
-    if (decision === "GO" && steps.some((s) => s.check?.verdict === "REJECT")) {
-      decision = "REVIEW";
-      rationale.push("An answer failed the quality guard (markup, empty or unreceipted) \u2014 review before relying on this clearance.");
-    }
-    if (decision === "GO") rationale.push("All checks cleared with verified receipts \u2014 safe to release payment.");
-    else if (decision === "STOP") rationale.push("A blocking check failed \u2014 do not release payment.");
-    else rationale.push("At least one check needs human review before releasing payment.");
-    const intelligenceUsd = steps.reduce((n, s) => n + (s.costUsd ?? 0), 0);
-    return {
-      counterparty: input.counterparty,
-      order: input.order ?? null,
-      decision,
-      rationale,
-      steps,
-      spend: {
-        intelligenceUsd: Number(intelligenceUsd.toFixed(6)),
-        telegraphReceipts: steps.filter((s) => s.receiptHash).length,
-        solanaSettlements: steps.filter((s) => s.settlement?.settled).length
-      },
-      intelligenceRail: "Telegraph (per-call test USDC, verifiable receipt + signal hash)",
-      settlementRail: "Pay.sh (Solana devnet USDC, MPP charge)",
-      generatedAt: (/* @__PURE__ */ new Date()).toISOString()
-    };
-  }
-};
-function renderReport(pack) {
-  const L = [];
-  const mark = pack.decision === "GO" ? "GO \u2705" : pack.decision === "STOP" ? "STOP \u26D4" : "REVIEW \u26A0\uFE0F";
-  L.push(`Counterparty clearance \u2014 ${pack.counterparty}`);
-  if (pack.order) L.push(`Order: ${pack.order.amountUsd.toLocaleString("en-US")} ${pack.order.currency}${pack.order.description ? ` (${pack.order.description})` : ""}`);
-  L.push(`Decision: ${mark}`);
-  L.push("");
-  for (const s of pack.steps) {
-    const tag = s.flag === "ok" ? "\u2713" : s.flag === "stop" ? "\u26D4" : "\u26A0\uFE0F";
-    L.push(`${tag} ${s.label} \u2014 ${s.verdict}`);
-    const ev = [];
-    if (s.receiptHash) ev.push(`receipt ${s.receiptHash.slice(0, 14)}\u2026`);
-    if (s.signalHash) ev.push(`signal ${s.signalHash.slice(0, 14)}\u2026`);
-    if (s.verified !== null) ev.push(s.verified ? "node-verified" : "unverified");
-    if (s.settlement) ev.push(s.settlement.settled ? `Solana ${s.settlement.txSignature ? s.settlement.txSignature.slice(0, 12) + "\u2026" : "settled"}` : "settlement pending");
-    if (ev.length) L.push(`    ${ev.join(" \xB7 ")}`);
-    if (s.error) L.push(`    (${s.error})`);
-  }
-  L.push("");
-  L.push(`Intelligence spend: $${pack.spend.intelligenceUsd.toFixed(2)} \xB7 ${pack.spend.telegraphReceipts} Telegraph receipts \xB7 ${pack.spend.solanaSettlements} Solana settlements`);
-  L.push(`Rails: intelligence = ${pack.intelligenceRail}; settlement = ${pack.settlementRail}`);
-  return L.join("\n");
-}
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const args = process.argv.slice(2);
-  let order = null;
-  let website = null;
-  let settle = true;
-  const oi = args.indexOf("--order");
-  if (oi >= 0) {
-    order = { amountUsd: Number(args[oi + 1]), currency: "USD" };
-    args.splice(oi, 2);
-  }
-  const wi = args.indexOf("--website");
-  if (wi >= 0) {
-    website = args[wi + 1] ?? null;
-    args.splice(wi, 2);
-  }
-  const ni = args.indexOf("--no-settle");
-  if (ni >= 0) {
-    settle = false;
-    args.splice(ni, 1);
-  }
-  const ai = args.indexOf("--anchor");
-  let anchor = false;
-  if (ai >= 0) {
-    anchor = true;
-    args.splice(ai, 1);
-  }
-  const counterparty = args.join(" ").trim();
-  if (!counterparty) {
-    console.error('usage: node src/agent.ts "<counterparty>" [--order <usd>] [--website <domain>] [--no-settle] [--anchor]');
-    process.exit(1);
-  }
-  const agent = new ClearanceAgent({ settle });
-  const pack = await agent.clear({ counterparty, order, website });
-  console.log(renderReport(pack));
-  if (anchor) {
-    const { anchorDecision: anchorDecision2 } = await init_attest().then(() => attest_exports);
-    const receipts = pack.steps.map((s) => s.receiptHash).filter((h) => Boolean(h));
-    const a = await anchorDecision2({ subject: counterparty, decision: pack.decision, receipts });
-    console.log(`
-EAS attestation: ${a.url}`);
-  }
-  console.log("\n--- evidence (json) ---");
-  console.log(JSON.stringify(pack, null, 2));
-}
-
 // src/ofac_addresses.ts
 var EVM = /* @__PURE__ */ new Set([
   "0x0330070fd38ec3bb94f58fa55d40368271e9e54a",
@@ -1905,6 +1674,258 @@ function looksLikeAddress(s) {
   return /^0x[0-9a-fA-F]{40}$/.test(a) || /^(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,62}$/.test(a) || /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a);
 }
 var OFAC_ADDRESS_COUNTS = { evm: EVM.size, solana: SOL.size, bitcoin: BTC.size };
+
+// src/agent.ts
+var IDENTITY = { key: "identity", label: "Legal identity", minerId: "5300", endpoint: "/enrich", param: "name" };
+var SANCTIONS = { key: "sanctions", label: "Sanctions screen", minerId: "5298", endpoint: "/screen", param: "name" };
+var URLSAFE = { key: "website", label: "Website safety", minerId: "5297", endpoint: "/url-scan", param: "url" };
+function loadKey3() {
+  if (process.env.EVM_PRIVATE_KEY) return process.env.EVM_PRIVATE_KEY;
+  const envPath = fileURLToPath3(new URL("../.env", import.meta.url));
+  const m = readFileSync3(envPath, "utf8").match(/^EVM_PRIVATE_KEY=(.+)$/m);
+  if (!m) throw new Error("EVM_PRIVATE_KEY not found in .env (copy .env.example to .env and set it)");
+  return m[1].trim();
+}
+function readSanctions(a) {
+  const label = String(a?.label ?? a?.verdict ?? a?.status ?? "").toUpperCase();
+  const summary = String(a?.summary ?? a?.answer ?? "").trim();
+  if (/\bBLOCK|MATCH|LISTED|SDN\b/.test(label) || /\bBLOCK\b/.test(summary.toUpperCase())) {
+    return { verdict: summary || "Sanctions match \u2014 BLOCK", flag: "stop" };
+  }
+  if (/\bREVIEW|PARTIAL|POSSIBLE\b/.test(label) || /\bREVIEW\b/.test(summary.toUpperCase())) {
+    return { verdict: summary || "Possible match \u2014 REVIEW", flag: "review" };
+  }
+  if (/\bCLEAR|NO MATCH|CLEARED\b/.test(label) || /\bCLEAR\b/.test(summary.toUpperCase())) {
+    return { verdict: summary || "No sanctions match \u2014 CLEAR", flag: "ok" };
+  }
+  return { verdict: summary || "Sanctions verdict unavailable", flag: "review" };
+}
+function readIdentity(a) {
+  const found = a?.found === true || Boolean(a?.lei || a?.legal_name);
+  const status = String(a?.status ?? "").toUpperCase();
+  const name = a?.legal_name ?? a?.company ?? null;
+  const lei = a?.lei ?? null;
+  if (found && lei && status === "ACTIVE") {
+    return { verdict: `Registered: ${name} (LEI ${lei}, ${a?.jurisdiction ?? "?"}, ACTIVE)`, flag: "ok" };
+  }
+  if (found) {
+    return { verdict: `Resolved ${name ?? "entity"}${lei ? ` (LEI ${lei})` : ""}${status ? `, status ${status}` : ", no active LEI"} \u2014 confirm before paying`, flag: "review" };
+  }
+  return { verdict: "No registered legal entity resolved \u2014 confirm the counterparty before paying", flag: "review" };
+}
+function readWebsite(a) {
+  const summary = String(a?.summary ?? a?.answer ?? "").trim();
+  const verdict = String(a?.verdict ?? a?.label ?? a?.status ?? "").toLowerCase();
+  if (a?.safe === true || verdict === "safe") return { verdict: summary || "Website safe", flag: "ok" };
+  if (a?.safe === false || /malicious|phishing|unsafe|typosquat|scam|suspicious/.test(verdict)) {
+    return { verdict: summary || "Website flagged unsafe", flag: "review" };
+  }
+  if (typeof a?.risk === "number") {
+    return a.risk >= 0.5 ? { verdict: summary || `Elevated risk ${a.risk}`, flag: "review" } : { verdict: summary || "Website within risk tolerance", flag: "ok" };
+  }
+  return { verdict: summary || "Website verdict unavailable", flag: "ok" };
+}
+var READERS = {
+  identity: readIdentity,
+  sanctions: readSanctions,
+  website: readWebsite
+};
+function walletStep(address) {
+  const scr = screenAddress(address);
+  const verdict = scr.sanctioned ? `${scr.address} is on the OFAC SDN digital-currency list (${scr.chain.toUpperCase()}) \u2014 payment blocked` : scr.chain === "unknown" ? `${scr.address} is not a recognised wallet format \u2014 not screened` : `${scr.address} is not on the OFAC SDN ${scr.chain.toUpperCase()} list (checked against ${OFAC_ADDRESS_COUNTS[scr.chain] ?? 0} listed addresses)`;
+  return {
+    key: "wallet",
+    label: "Wallet sanctions",
+    minerId: "ofac-sdn-local",
+    query: address,
+    verdict,
+    flag: scr.sanctioned ? "stop" : "ok",
+    answer: scr,
+    costUsd: 0,
+    receiptHash: null,
+    signalHash: null,
+    verified: scr.sanctioned ? true : null,
+    settlement: null
+  };
+}
+var ClearanceAgent = class {
+  client;
+  settleOn;
+  constructor(opts) {
+    if (opts?.client) {
+      this.client = opts.client;
+    } else {
+      const limiter = new SpendLimiter({ perCallUusdc: 5e4, dailyUusdc: 5e5, store: new MemorySpendStore() });
+      const guard = new PaymentGuard(limiter);
+      const wallet2 = payingFetchFromKey(loadKey3(), guard);
+      this.client = new TelegraphClient({ payingFetch: wallet2.fetch, guard, limiter });
+    }
+    this.settleOn = opts?.settle ?? true;
+  }
+  async buy(spec, query) {
+    const base = {
+      key: spec.key,
+      label: spec.label,
+      minerId: spec.minerId,
+      query,
+      verdict: "",
+      flag: "review",
+      answer: null,
+      costUsd: null,
+      receiptHash: null,
+      signalHash: null,
+      verified: null,
+      settlement: null
+    };
+    try {
+      let p;
+      try {
+        p = await this.client.askMiner(spec.minerId, "GET", spec.endpoint, { [spec.param]: query });
+      } catch {
+        p = await this.client.askMiner(spec.minerId, "GET", spec.endpoint, { [spec.param]: query });
+      }
+      let verified = null;
+      if (p.signalHash) {
+        const chk = await checkPurchase(this.client, p).catch(() => null);
+        verified = chk ? chk.published && (chk.nodeVerified ?? false) && (chk.sameAnswer ?? false) : null;
+      }
+      const read = READERS[spec.key](p.result);
+      const settlement = this.settleOn ? await settleSpend({ amountUsd: p.costUsd ?? 0.01, memo: `${spec.label}: ${query}` }).catch((e) => ({
+        rail: "Pay.sh (Solana)",
+        settled: false,
+        note: `settlement unavailable: ${e.message}`
+      })) : null;
+      const receiptHash = p.receipt?.receipt_hash ?? null;
+      const check = checkAnswer({ answer: p.result, receiptHash, signalHash: p.signalHash }, query);
+      return {
+        ...base,
+        answer: p.result,
+        verdict: read.verdict,
+        flag: read.flag,
+        costUsd: p.costUsd,
+        receiptHash,
+        signalHash: p.signalHash,
+        verified,
+        settlement,
+        check
+      };
+    } catch (err) {
+      return { ...base, error: err.message, verdict: `${spec.label} unavailable`, flag: "review" };
+    }
+  }
+  async clear(input) {
+    const steps = [];
+    const screenName = bestScreeningName(input.counterparty);
+    const normalised = screenName !== input.counterparty;
+    const counterpartyIsAddress = looksLikeAddress(input.counterparty);
+    if (!counterpartyIsAddress) steps.push(await this.buy(IDENTITY, input.counterparty));
+    steps.push(await this.buy(SANCTIONS, normalised ? screenName : input.counterparty));
+    const walletToScreen = input.wallet && input.wallet.trim() || (counterpartyIsAddress ? input.counterparty.trim() : null);
+    if (walletToScreen) steps.push(walletStep(walletToScreen));
+    if (input.website) {
+      const site = /^https?:\/\//i.test(input.website) ? input.website : `https://${input.website.replace(/^\/+/, "")}`;
+      steps.push(await this.buy(URLSAFE, site));
+    }
+    const rationale = [];
+    let decision = "GO";
+    for (const s of steps) {
+      rationale.push(`${s.label}: ${s.verdict}`);
+      if (s.flag === "stop") decision = "STOP";
+      else if (s.flag === "review" && decision !== "STOP") decision = "REVIEW";
+    }
+    if (normalised) rationale.push(`Name screened as "${screenName}" (normalised from ${detectScript(input.counterparty)} script "${input.counterparty}").`);
+    if (decision === "GO" && steps.some((s) => s.check?.verdict === "REJECT")) {
+      decision = "REVIEW";
+      rationale.push("An answer failed the quality guard (markup, empty or unreceipted) \u2014 review before relying on this clearance.");
+    }
+    if (decision === "GO") rationale.push("All checks cleared with verified receipts \u2014 safe to release payment.");
+    else if (decision === "STOP") rationale.push("A blocking check failed \u2014 do not release payment.");
+    else rationale.push("At least one check needs human review before releasing payment.");
+    const intelligenceUsd = steps.reduce((n, s) => n + (s.costUsd ?? 0), 0);
+    return {
+      counterparty: input.counterparty,
+      order: input.order ?? null,
+      decision,
+      rationale,
+      steps,
+      spend: {
+        intelligenceUsd: Number(intelligenceUsd.toFixed(6)),
+        telegraphReceipts: steps.filter((s) => s.receiptHash).length,
+        solanaSettlements: steps.filter((s) => s.settlement?.settled).length
+      },
+      intelligenceRail: "Telegraph (per-call test USDC, verifiable receipt + signal hash)",
+      settlementRail: "Pay.sh (Solana devnet USDC, MPP charge)",
+      generatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+  }
+};
+function renderReport(pack) {
+  const L = [];
+  const mark = pack.decision === "GO" ? "GO \u2705" : pack.decision === "STOP" ? "STOP \u26D4" : "REVIEW \u26A0\uFE0F";
+  L.push(`Counterparty clearance \u2014 ${pack.counterparty}`);
+  if (pack.order) L.push(`Order: ${pack.order.amountUsd.toLocaleString("en-US")} ${pack.order.currency}${pack.order.description ? ` (${pack.order.description})` : ""}`);
+  L.push(`Decision: ${mark}`);
+  L.push("");
+  for (const s of pack.steps) {
+    const tag = s.flag === "ok" ? "\u2713" : s.flag === "stop" ? "\u26D4" : "\u26A0\uFE0F";
+    L.push(`${tag} ${s.label} \u2014 ${s.verdict}`);
+    const ev = [];
+    if (s.receiptHash) ev.push(`receipt ${s.receiptHash.slice(0, 14)}\u2026`);
+    if (s.signalHash) ev.push(`signal ${s.signalHash.slice(0, 14)}\u2026`);
+    if (s.verified !== null) ev.push(s.verified ? "node-verified" : "unverified");
+    if (s.settlement) ev.push(s.settlement.settled ? `Solana ${s.settlement.txSignature ? s.settlement.txSignature.slice(0, 12) + "\u2026" : "settled"}` : "settlement pending");
+    if (ev.length) L.push(`    ${ev.join(" \xB7 ")}`);
+    if (s.error) L.push(`    (${s.error})`);
+  }
+  L.push("");
+  L.push(`Intelligence spend: $${pack.spend.intelligenceUsd.toFixed(2)} \xB7 ${pack.spend.telegraphReceipts} Telegraph receipts \xB7 ${pack.spend.solanaSettlements} Solana settlements`);
+  L.push(`Rails: intelligence = ${pack.intelligenceRail}; settlement = ${pack.settlementRail}`);
+  return L.join("\n");
+}
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const args = process.argv.slice(2);
+  let order = null;
+  let website = null;
+  let settle = true;
+  const oi = args.indexOf("--order");
+  if (oi >= 0) {
+    order = { amountUsd: Number(args[oi + 1]), currency: "USD" };
+    args.splice(oi, 2);
+  }
+  const wi = args.indexOf("--website");
+  if (wi >= 0) {
+    website = args[wi + 1] ?? null;
+    args.splice(wi, 2);
+  }
+  const ni = args.indexOf("--no-settle");
+  if (ni >= 0) {
+    settle = false;
+    args.splice(ni, 1);
+  }
+  const ai = args.indexOf("--anchor");
+  let anchor = false;
+  if (ai >= 0) {
+    anchor = true;
+    args.splice(ai, 1);
+  }
+  const counterparty = args.join(" ").trim();
+  if (!counterparty) {
+    console.error('usage: node src/agent.ts "<counterparty>" [--order <usd>] [--website <domain>] [--no-settle] [--anchor]');
+    process.exit(1);
+  }
+  const agent = new ClearanceAgent({ settle });
+  const pack = await agent.clear({ counterparty, order, website });
+  console.log(renderReport(pack));
+  if (anchor) {
+    const { anchorDecision: anchorDecision2 } = await init_attest().then(() => attest_exports);
+    const receipts = pack.steps.map((s) => s.receiptHash).filter((h) => Boolean(h));
+    const a = await anchorDecision2({ subject: counterparty, decision: pack.decision, receipts });
+    console.log(`
+EAS attestation: ${a.url}`);
+  }
+  console.log("\n--- evidence (json) ---");
+  console.log(JSON.stringify(pack, null, 2));
+}
 
 // src/treasury.ts
 var ISSUERS = {

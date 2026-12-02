@@ -53,10 +53,11 @@ export default async function handler(req: any, res: any): Promise<void> {
     const counterparty = String(body.counterparty ?? '').slice(0, 200).trim();
     if (!counterparty) { res.status(400).json({ error: 'give a counterparty' }); return; }
     const website = body.website ? String(body.website).slice(0, 200) : null;
+    const wallet = body.wallet ? String(body.wallet).slice(0, 120).trim() : null;
     const order = body.orderUsd ? { amountUsd: Number(body.orderUsd), currency: 'USD' } : null;
     // Settlement off on the web path: it reads/decides and returns receipts; it does not move money per click.
     const agent = new ClearanceAgent({ settle: false });
-    const pack = await agent.clear({ counterparty, website, order });
+    const pack = await agent.clear({ counterparty, website, wallet, order });
     res.status(200).json({ ...pack, text: renderReport(pack) });
   } catch (e) {
     res.status(200).json({ error: `the agent did not complete: ${(e as Error).message}` });
