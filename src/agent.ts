@@ -30,9 +30,10 @@ import { checkAnswer, type AnswerCheck } from './answer_check.ts';
 // The specialists this agent composes, in the order it consults them. endpoint + param are each miner's
 // canonical intent_mapping values, so a direct-by-id buy matches what the miner serves.
 type Specialist = { key: string; label: string; minerId: string; endpoint: string; param: string };
-const IDENTITY: Specialist = { key: 'identity', label: 'Legal identity', minerId: '731005', endpoint: '/enrich', param: 'name' };
-const SANCTIONS: Specialist = { key: 'sanctions', label: 'Sanctions screen', minerId: '731002', endpoint: '/screen', param: 'name' };
-const URLSAFE: Specialist = { key: 'website', label: 'Website safety', minerId: '731006', endpoint: '/url-scan', param: 'url' };
+// Registration IDs (node retired YAML IDs 731005/731002/731006 on 3 Dec; direct-by-id needs the reg IDs).
+const IDENTITY: Specialist = { key: 'identity', label: 'Legal identity', minerId: '5300', endpoint: '/enrich', param: 'name' };
+const SANCTIONS: Specialist = { key: 'sanctions', label: 'Sanctions screen', minerId: '5298', endpoint: '/screen', param: 'name' };
+const URLSAFE: Specialist = { key: 'website', label: 'Website safety', minerId: '5297', endpoint: '/url-scan', param: 'url' };
 
 export type Decision = 'GO' | 'REVIEW' | 'STOP';
 
