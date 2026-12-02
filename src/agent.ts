@@ -26,6 +26,7 @@ import { payingFetchFromKey } from './wallet.ts';
 import { settleSpend, type SolanaSettlement } from './settle.ts';
 import { bestScreeningName, detectScript } from './multilingual.ts';
 import { checkAnswer, type AnswerCheck } from './answer_check.ts';
+import { screenAddress, looksLikeAddress, OFAC_ADDRESS_COUNTS } from './ofac_addresses.ts';
 
 // The specialists this agent composes, in the order it consults them. endpoint + param are each miner's
 // canonical intent_mapping values, so a direct-by-id buy matches what the miner serves.
@@ -133,8 +134,27 @@ export type ClearanceInput = {
   counterparty: string;
   order?: ClearanceOrder | null;
   website?: string | null;
+  wallet?: string | null; // a crypto payee address to screen against the OFAC SDN digital-currency list
   settle?: boolean; // attempt a real Pay.sh Solana settlement per spend (default true)
 };
+
+// Screen a crypto wallet against the OFAC SDN digital-currency list. Local, deterministic and authoritative
+// (exact match against the published set), so it is a hard gate for agent-to-agent payments where the payee is
+// an address, not a name — e.g. Solana settlement assurance. No miner buy and no spend.
+function walletStep(address: string): IntelligenceStep {
+  const scr = screenAddress(address);
+  const verdict = scr.sanctioned
+    ? `${scr.address} is on the OFAC SDN digital-currency list (${scr.chain.toUpperCase()}) — payment blocked`
+    : scr.chain === 'unknown'
+      ? `${scr.address} is not a recognised wallet format — not screened`
+      : `${scr.address} is not on the OFAC SDN ${scr.chain.toUpperCase()} list (checked against ${(OFAC_ADDRESS_COUNTS as any)[scr.chain] ?? 0} listed addresses)`;
+  return {
+    key: 'wallet', label: 'Wallet sanctions', minerId: 'ofac-sdn-local', query: address,
+    verdict, flag: scr.sanctioned ? 'stop' : 'ok',
+    answer: scr, costUsd: 0, receiptHash: null, signalHash: null,
+    verified: scr.sanctioned ? true : null, settlement: null,
+  };
+}
 
 export class ClearanceAgent {
   private readonly client: TelegraphClient;
@@ -195,8 +215,13 @@ export class ClearanceAgent {
     const screenName = bestScreeningName(input.counterparty);
     const normalised = screenName !== input.counterparty;
     // Identity and sanctions are always consulted; website safety only when a domain is given.
-    steps.push(await this.buy(IDENTITY, input.counterparty));
+    // If the counterparty itself is a wallet address, screen that and skip the name-based identity lookup.
+    const counterpartyIsAddress = looksLikeAddress(input.counterparty);
+    if (!counterpartyIsAddress) steps.push(await this.buy(IDENTITY, input.counterparty));
     steps.push(await this.buy(SANCTIONS, normalised ? screenName : input.counterparty));
+    // Wallet sanctions gate: screen an explicit payee wallet, or the counterparty when it is itself an address.
+    const walletToScreen = (input.wallet && input.wallet.trim()) || (counterpartyIsAddress ? input.counterparty.trim() : null);
+    if (walletToScreen) steps.push(walletStep(walletToScreen));
     if (input.website) {
       // The url-scan miner expects an absolute http(s) URL; normalise a bare domain.
       const site = /^https?:\/\//i.test(input.website) ? input.website : `https://${input.website.replace(/^\/+/, '')}`;
